@@ -1,0 +1,68 @@
+export type Exercise = {
+  id: string
+  muscle: string
+  name: string
+  machine?: string
+  warmupSets: number
+  workSets: number
+  reps: number
+  restSec: number
+  /** Weight increment for the +/- buttons (kg). */
+  step: number
+}
+
+export type Program = { exercises: Exercise[] }
+
+export type SetKind = 'warmup' | 'work'
+
+export type SetLog = {
+  exerciseId: string
+  exerciseName: string
+  setIdx: number
+  kind: SetKind
+  weight: number
+  reps: number
+  doneAt: number
+}
+
+export type ActiveSession = {
+  id: string
+  startedAt: number
+  /** Snapshot of the program at start, so program edits don't affect a running workout. */
+  exercises: Exercise[]
+  order: string[]
+  currentExerciseId: string
+  sets: SetLog[]
+  restEndsAt?: number
+  restTotalSec?: number
+}
+
+export type Session = {
+  id: string
+  startedAt: number
+  endedAt: number
+  sets: SetLog[]
+  googleSynced: boolean
+}
+
+export type Favorite = {
+  uri: string
+  name: string
+  image?: string
+  kind: 'playlist' | 'show'
+}
+
+export type ScreenMode = 'on' | 'lock'
+export type ChimeId = 'bell' | 'soft' | 'marimba'
+
+export type Settings = {
+  screenMode: ScreenMode
+  chime: ChimeId
+  volume: number // 0..1
+  defaultRestSec: number
+  shortcutName: string
+  googleEnabled: boolean
+  /** When the band records the workout itself, don't write a session to Google Health. */
+  bandRecords: boolean
+  favorites: Favorite[]
+}

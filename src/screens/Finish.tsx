@@ -1,0 +1,96 @@
+import { useState } from 'react'
+import { GoogleSync } from '../components/GoogleSync'
+import { fmtDuration, fmtKg, topWeight } from '../lib/session'
+import type { Session, Settings } from '../types'
+
+type Props = {
+  session: Session
+  previous: Session[] // history before this session (newest first)
+  orderChanged: boolean
+  onSaveOrder: () => void
+  settings: Settings
+  onSessionUpdate: (s: Session) => void
+  onHome: () => void
+}
+
+export function Finish({ session, previous, orderChanged, onSaveOrder, settings, onSessionUpdate, onHome }: Props) {
+  const [orderAnswered, setOrderAnswered] = useState(!orderChanged)
+  const [s, setS] = useState(session)
+
+  // Exercises in the order performed
+  const exIds = [...new Set(session.sets.map((x) => x.exerciseId))]
+  const rows = exIds.map((id) => {
+    const name = session.sets.find((x) => x.exerciseId === id)!.exerciseName
+    const now = topWeight(session.sets, id)!
+    const prevSession = previous.find((p) => p.sets.some((x) => x.exerciseId === id))
+    const before = prevSession ? topWeight(prevSession.sets, id) : undefined
+    return { id, name, now, before }
+  })
+  const totalKg = session.sets.reduce((a, x) => a + x.weight * x.reps, 0)
+
+  return (
+    <div className="screen">
+      <div className="topbar"><h1>🎉 כל הכבוד!</h1></div>
+
+      <div className="stat-row">
+        <div className="stat"><b>{fmtDuration(session.endedAt - session.startedAt)}</b><span>משך</span></div>
+        <div className="stat"><b>{session.sets.length}</b><span>סטים</span></div>
+        <div className="stat"><b>{Math.round(totalKg).toLocaleString('he-IL')}</b><span>ק״ג סה״כ</span></div>
+      </div>
+
+      {!orderAnswered && (
+        <div className="card stack">
+          <b>שינית את סדר התרגילים. לשמור את הסדר החדש כקבוע?</b>
+          <div className="row">
+            <button className="btn primary" style={{ flex: 1 }} onClick={() => { onSaveOrder(); setOrderAnswered(true) }}>כן, שמור</button>
+            <button className="btn" style={{ flex: 1 }} onClick={() => setOrderAnswered(true)}>לא</button>
+          </div>
+        </div>
+      )}
+
+      {settings.googleEnabled && (
+        <div className="card stack">
+          {settings.bandRecords ? (
+            <div className="note">הצמיד רושם את האימון בעצמו, ולכן לא נשלח אימון ל-Google Health (אפשר לשנות בהגדרות).</div>
+          ) : (
+            <GoogleSync
+              auto
+              session={s}
+              onSynced={(n) => {
+                setS(n)
+                onSessionUpdate(n)
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="section-title">משקל עבודה לעומת הפעם הקודמת</div>
+      <div className="card">
+        {rows.map((r) => {
+          const diff = r.before === undefined ? undefined : r.now - r.before
+          return (
+            <div key={r.id} className="cmp-row">
+              <span>{r.name}</span>
+              <span className="row" style={{ gap: 8 }}>
+                <b>{fmtKg(r.now)}</b>
+                {diff === undefined ? (
+                  <span className="muted">חדש</span>
+                ) : diff > 0 ? (
+                  <span className="up">▲ {fmtKg(diff)}</span>
+                ) : diff < 0 ? (
+                  <span className="down">▼ {fmtKg(-diff)}</span>
+                ) : (
+                  <span className="muted">=</span>
+                )}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="spacer" />
+      <button className="btn primary huge" onClick={onHome}>חזרה לבית</button>
+    </div>
+  )
+}

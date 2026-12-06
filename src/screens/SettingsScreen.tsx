@@ -1,0 +1,227 @@
+import { useRef, useState } from 'react'
+import { MiniStep, Seg, Switch } from '../components/ui'
+import { CHIMES, playChime, unlockAudio } from '../lib/chime'
+import { connectGoogle, disconnectGoogle, hasConsented } from '../lib/googleHealth'
+import { fmtClock } from '../lib/session'
+import * as sp from '../lib/spotify'
+import { exportBackup, importBackup, type Backup } from '../lib/storage'
+import type { ChimeId, Exercise, ScreenMode, Settings } from '../types'
+import { appRootUrl } from '../config'
+
+type Props = {
+  settings: Settings
+  onSettings: (s: Settings) => void
+  program: Exercise[]
+  onProgram: (p: Exercise[]) => void
+  onImported: () => void
+  onBack: () => void
+}
+
+export function SettingsScreen({ settings, onSettings, program, onProgram, onImported, onBack }: Props) {
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onSettings({ ...settings, [k]: v })
+  const [spConnected, setSpConnected] = useState(sp.isConnected())
+  const [gConnected, setGConnected] = useState(hasConsented())
+  const [gErr, setGErr] = useState<string>()
+  const [msg, setMsg] = useState<string>()
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const doExport = async () => {
+    const b = await exportBackup()
+    const blob = new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' })
+    const name = `gym-backup-${new Date().toISOString().slice(0, 10)}.json`
+    const file = new File([blob], name, { type: 'application/json' })
+    // iOS: the share sheet lets you save to Files / send to yourself
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name })
+        return
+      } catch {
+        /* cancelled → fall back to download */
+      }
+    }
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  const doImport = async (f: File) => {
+    try {
+      await importBackup(JSON.parse(await f.text()) as Backup)
+      setMsg('✓ הגיבוי שוחזר')
+      onImported()
+    } catch (e) {
+      setMsg(`שגיאה: ${(e as Error).message}`)
+    }
+  }
+
+  return (
+    <div className="screen">
+      <div className="topbar">
+        <button className="icon-btn" onClick={onBack} aria-label="חזרה">→</button>
+        <h1 className="spacer">הגדרות</h1>
+      </div>
+
+      {/* ---------- Spotify ---------- */}
+      <div className="section-title">Spotify</div>
+      <div className="card stack">
+        {spConnected ? (
+          <div className="setting-row">
+            <span>✓ מחובר (מועדפים: {settings.favorites.length})</span>
+            <button className="btn small ghost" onClick={() => { sp.disconnect(); setSpConnected(false) }}>נתק</button>
+          </div>
+        ) : (
+          <button className="btn block" style={{ background: 'var(--spotify)', color: '#000' }} onClick={() => void sp.login()}>חבר את Spotify</button>
+        )}
+        <p className="note" style={{ margin: 0 }}>את המועדפים בוחרים מהפס התחתון: הקש על הפס, ואז ☆ ליד פלייליסט או פודקאסט.</p>
+      </div>
+
+      {/* ---------- Google Health ---------- */}
+      <div className="section-title">Google Health (Fitbit)</div>
+      <div className="card stack">
+        <div className="setting-row">
+          <span>רישום אימונים ב-Google Health</span>
+          <Switch on={settings.googleEnabled} onChange={(v) => set('googleEnabled', v)} />
+        </div>
+        {settings.googleEnabled && (
+          <>
+            <div className="setting-row">
+              <span>
+                הצמיד רושם את האימון בעצמו
+                <div className="note">אם מפעילים "משקולות" בצמיד, האפליקציה לא תרשום אימון כפול</div>
+              </span>
+              <Switch on={settings.bandRecords} onChange={(v) => set('bandRecords', v)} />
+            </div>
+            {!settings.bandRecords &&
+              (gConnected ? (
+                <div className="setting-row">
+                  <span>✓ מחובר לגוגל</span>
+                  <button className="btn small ghost" onClick={() => { disconnectGoogle(); setGConnected(false) }}>נתק</button>
+                </div>
+              ) : (
+                <button
+                  className="btn block"
+                  style={{ background: '#fff', color: '#111' }}
+                  onClick={() => {
+                    setGErr(undefined)
+                    connectGoogle().then(() => setGConnected(true), (e: Error) => setGErr(e.message))
+                  }}
+                >
+                  התחבר לגוגל
+                </button>
+              ))}
+            {gErr && <div className="err">{gErr}</div>}
+          </>
+        )}
+      </div>
+
+      {/* ---------- Rest & sound ---------- */}
+      <div className="section-title">מנוחה וצליל</div>
+      <div className="card stack">
+        <div className="setting-row">
+          <span>מנוחה לכל התרגילים</span>
+          <MiniStep value={settings.defaultRestSec} step={15} min={15} max={600} fmt={fmtClock} onChange={(v) => set('defaultRestSec', v)} />
+        </div>
+        <button
+          className="btn small ghost"
+          onClick={() => {
+            if (confirm(`להגדיר מנוחה של ${fmtClock(settings.defaultRestSec)} לכל התרגילים בתוכנית?`))
+              onProgram(program.map((e) => ({ ...e, restSec: settings.defaultRestSec })))
+          }}
+        >
+          החל על כל התרגילים
+        </button>
+        <div className="field">
+          <label>צליל סוף מנוחה (הקש לשמיעה)</label>
+          <Seg<ChimeId>
+            value={settings.chime}
+            onChange={(c) => {
+              unlockAudio()
+              set('chime', c)
+              playChime(c, settings.volume)
+            }}
+            options={CHIMES}
+          />
+        </div>
+        <div className="field">
+          <label>עוצמה</label>
+          <input
+            type="range"
+            min={0.1}
+            max={1}
+            step={0.05}
+            value={settings.volume}
+            onChange={(e) => set('volume', Number(e.target.value))}
+            onPointerUp={() => { unlockAudio(); playChime(settings.chime, settings.volume) }}
+          />
+        </div>
+      </div>
+
+      {/* ---------- Screen ---------- */}
+      <div className="section-title">מסך בזמן אימון</div>
+      <div className="card stack">
+        <Seg<ScreenMode>
+          value={settings.screenMode}
+          onChange={(v) => set('screenMode', v)}
+          options={[
+            { id: 'on', label: '☀︎ דלוק (חכם)' },
+            { id: 'lock', label: '🔋 חיסכון (נעול)' },
+          ]}
+        />
+        {settings.screenMode === 'on' ? (
+          <p className="note" style={{ margin: 0 }}>
+            המסך לא נכבה במהלך האימון. בזמן מנוחה, או אחרי 30 שניות בלי מגע, הוא עובר לתצוגה שחורה ומעומעמת שחוסכת סוללה (במסך OLED). 10 שניות לפני סוף המנוחה הוא מתבהר שוב.
+          </p>
+        ) : (
+          <>
+            <div className="note">
+              במצב הזה כל לחיצה על "בוצע" מפעילה טיימר באפליקציית השעון של האייפון. הטיימר מופיע במסך הנעילה ומצלצל בסוף, כך שאפשר לנעול את הטלפון.
+              <br />
+              <b>הגדרה חד-פעמית: יוצרים קיצור באפליקציית "קיצורים" (Shortcuts):</b>
+              <ol>
+                <li>פותחים את "קיצורים", לוחצים +, וקוראים לקיצור בדיוק: <b>{settings.shortcutName}</b></li>
+                <li>מוסיפים את הפעולה <b>"הפעל טיימר"</b> (Start Timer).</li>
+                <li>בשדה הזמן בוחרים <b>"קלט הקיצור"</b> (Shortcut Input) ובוחרים יחידה <b>שניות</b>.</li>
+                <li>בהגדרות הקיצור (ⓘ) מגדירים שהקיצור מקבל קלט מסוג טקסט. אם אין קלט, הוא יכול לבקש קלט.</li>
+              </ol>
+              אחרי "בוצע" הטלפון יעבור לרגע לאפליקציית "קיצורים", ואז אפשר לנעול אותו. כשחוזרים לאפליקציה, היא ממשיכה בדיוק מאותה נקודה.
+            </div>
+            <div className="field">
+              <label>שם הקיצור</label>
+              <input type="text" value={settings.shortcutName} onChange={(e) => set('shortcutName', e.target.value)} />
+            </div>
+            <button
+              className="btn small ghost"
+              onClick={() => (location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(settings.shortcutName)}&input=text&text=10`)}
+            >
+              בדיקה: טיימר של 10 שניות
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* ---------- Backup ---------- */}
+      <div className="section-title">גיבוי</div>
+      <div className="card stack">
+        <button className="btn block" onClick={() => void doExport()}>ייצוא גיבוי (JSON)</button>
+        <button className="btn block ghost" onClick={() => fileRef.current?.click()}>ייבוא גיבוי</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) void doImport(f)
+            e.target.value = ''
+          }}
+        />
+        {msg && <div className={msg.startsWith('✓') ? 'okmsg' : 'err'}>{msg}</div>}
+        <p className="note" style={{ margin: 0 }}>הנתונים נשמרים רק בטלפון הזה. כדאי לייצא גיבוי מדי פעם.</p>
+      </div>
+
+      <p className="note center">{appRootUrl()}</p>
+    </div>
+  )
+}
