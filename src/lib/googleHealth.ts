@@ -7,7 +7,7 @@ import type { Session } from '../types'
 
 const SCOPE = 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly'
 const ENDPOINT = 'https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints'
-const K = { token: 'gym.google.token.v1', consented: 'gym.google.consented' }
+const K = { token: 'gym.google.token.v1', consented: 'gym.google.consented', lastWrite: 'gym.google.lastWrite' }
 
 type TokenResp = { access_token?: string; expires_in?: number; error?: string; error_description?: string }
 type TokenClient = { requestAccessToken: (o?: { prompt?: string }) => void }
@@ -152,7 +152,11 @@ async function post(token: string, body: unknown): Promise<ApiError | undefined>
   } catch {
     /* not json */
   }
-  if (res.ok && !json.error) return undefined // Operation (done) or DataPoint
+  if (res.ok && !json.error) {
+    // keep the raw answer for the "check what Google stored" diagnostic
+    localStorage.setItem(K.lastWrite, JSON.stringify({ at: Date.now(), body: text.slice(0, 1500) }))
+    return undefined // Operation (done) or DataPoint
+  }
   const e = json.error
   return { status: res.status, reason: e?.details?.find((d) => d.reason)?.reason ?? e?.status, message: e?.message ?? text.slice(0, 200) }
 }
@@ -180,6 +184,62 @@ export async function writeWorkout(s: Session): Promise<GoogleResult> {
       return { ok: false, error: 'חשבון הגוגל לא מקושר לחשבון Fitbit. צריך לקשר אותו באפליקציית Fitbit / Google Health.' }
     }
     return { ok: false, error: `Google ${err.status}${err.reason ? ` ${err.reason}` : ''}: ${err.message}` }
+  } catch (e) {
+    return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
+  }
+}
+
+export type StoredWorkout = { name: string; start: string; end: string; type: string; displayName?: string; app?: string }
+
+export function lastWriteResponse(): { at: number; body: string } | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(K.lastWrite) ?? '')
+  } catch {
+    return undefined
+  }
+}
+
+type ListResp = {
+  dataPoints?: {
+    name: string
+    dataSource?: { platform?: string; application?: Record<string, string> }
+    exercise?: { interval?: { startTime?: string; endTime?: string; civilStartTime?: unknown }; exerciseType?: string; displayName?: string }
+  }[]
+  error?: { message?: string; status?: string }
+}
+
+/**
+ * List the exercises this app wrote (newest first). A write-only scope may read back
+ * only its own data, so the request is limited to self-sources.
+ */
+export async function listMyWorkouts(): Promise<{ ok: true; items: StoredWorkout[] } | { ok: false; error: string }> {
+  const token = validToken()
+  if (!token) return { ok: false, error: 'נדרשת התחברות לגוגל' }
+  try {
+    const url = `${ENDPOINT}?pageSize=25&dataSourceFamily=${encodeURIComponent('users/me/dataSourceFamilies/self-sources')}`
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    const text = await res.text()
+    let json: ListResp = {}
+    try {
+      json = JSON.parse(text)
+    } catch {
+      /* not json */
+    }
+    if (!res.ok || json.error) {
+      if (res.status === 401) localStorage.removeItem(K.token)
+      return { ok: false, error: `Google ${res.status}${json.error?.status ? ` ${json.error.status}` : ''}: ${json.error?.message ?? text.slice(0, 200)}` }
+    }
+    return {
+      ok: true,
+      items: (json.dataPoints ?? []).map((d) => ({
+        name: d.name,
+        start: d.exercise?.interval?.startTime ?? '?',
+        end: d.exercise?.interval?.endTime ?? '?',
+        type: d.exercise?.exerciseType ?? '?',
+        displayName: d.exercise?.displayName,
+        app: d.dataSource?.platform,
+      })),
+    }
   } catch (e) {
     return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
   }

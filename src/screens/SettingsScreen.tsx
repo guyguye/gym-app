@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { MiniStep, Seg, Switch } from '../components/ui'
 import { CHIMES, playChime, unlockAudio } from '../lib/chime'
-import { connectGoogle, disconnectGoogle, hasConsented } from '../lib/googleHealth'
+import { connectGoogle, disconnectGoogle, hasConsented, lastWriteResponse, listMyWorkouts, type StoredWorkout } from '../lib/googleHealth'
 import { fmtClock } from '../lib/session'
 import * as sp from '../lib/spotify'
 import { exportBackup, importBackup, type Backup } from '../lib/storage'
@@ -113,6 +113,7 @@ export function SettingsScreen({ settings, onSettings, program, onProgram, onImp
                 </button>
               ))}
             {gErr && <div className="err">{gErr}</div>}
+            <GoogleCheck />
           </>
         )}
       </div>
@@ -250,6 +251,61 @@ function PushCard() {
         </>
       )}
       {err && <div className="err">{err}</div>}
+    </div>
+  )
+}
+
+/** Diagnostic: read back what Google actually stored for this app. */
+function GoogleCheck() {
+  const [state, setState] = useState<'idle' | 'loading'>('idle')
+  const [items, setItems] = useState<StoredWorkout[]>()
+  const [err, setErr] = useState<string>()
+  const [showRaw, setShowRaw] = useState(false)
+  const last = lastWriteResponse()
+  const fmt = (iso: string) => {
+    const d = new Date(iso)
+    return isNaN(+d) ? iso : d.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
+  }
+  const run = () => {
+    setErr(undefined)
+    setItems(undefined)
+    setState('loading')
+    // connect inside the tap so the popup is allowed, then read
+    connectGoogle()
+      .then(() => listMyWorkouts())
+      .then((r) => (r.ok ? setItems(r.items) : setErr(r.error)), (e: Error) => setErr(e.message))
+      .finally(() => setState('idle'))
+  }
+  return (
+    <div className="stack">
+      <button className="btn block ghost" onClick={run} disabled={state === 'loading'}>
+        {state === 'loading' ? 'בודק…' : 'בדוק מה נשמר בגוגל'}
+      </button>
+      {err && <div className="err">{err}</div>}
+      {items && items.length === 0 && <div className="note">גוגל לא מחזירה אף אימון שהאפליקציה שמרה.</div>}
+      {items && items.length > 0 && (
+        <div className="note">
+          גוגל שמרה {items.length} אימונים מהאפליקציה:
+          {items.map((w) => (
+            <div key={w.name}>
+              • {fmt(w.start)}–{fmt(w.end).split(' ').pop()} · {w.type}
+              {w.displayName ? ` · ${w.displayName}` : ''}
+            </div>
+          ))}
+        </div>
+      )}
+      {last && (
+        <button className="btn small ghost" onClick={() => setShowRaw(!showRaw)}>
+          {showRaw ? 'הסתר' : 'הצג'} את תשובת גוגל לשמירה האחרונה
+        </button>
+      )}
+      {last && showRaw && (
+        <pre dir="ltr" style={{ whiteSpace: 'pre-wrap', fontSize: 11, maxHeight: 200, overflow: 'auto' }}>
+          {new Date(last.at).toLocaleString('he-IL')}
+          {'\n'}
+          {last.body}
+        </pre>
+      )}
     </div>
   )
 }
