@@ -1,4 +1,5 @@
 import { pushState } from '../lib/push'
+import { SyncAllBanner } from '../components/SyncAllBanner'
 import { SpotifyBar } from '../components/SpotifyBar'
 import { Seg } from '../components/ui'
 import { doneCount, fmtDate, fmtDuration } from '../lib/session'
@@ -13,11 +14,12 @@ type Props = {
   onStart: () => void
   onResume: () => void
   go: (s: 'history' | 'editor' | 'settings') => void
+  onSessionUpdate: (s: Session) => Promise<void>
 }
 
-export function Home({ active, program, history, settings, onSettings, onStart, onResume, go }: Props) {
+export function Home({ active, program, history, settings, onSettings, onStart, onResume, go, onSessionUpdate }: Props) {
   const last = history[0]
-  const unsynced = settings.googleEnabled && !settings.bandRecords ? history.filter((h) => !h.googleSynced).length : 0
+  const showGoogle = settings.googleEnabled && !settings.bandRecords
   const daysAgo = last ? Math.floor((Date.now() - last.startedAt) / 86400000) : undefined
 
   return (
@@ -65,12 +67,7 @@ export function Home({ active, program, history, settings, onSettings, onStart, 
           </button>
         )}
 
-        {unsynced > 0 && (
-          <button className="banner" onClick={() => go('history')}>
-            <span>⚠︎</span>
-            <span style={{ flex: 1, textAlign: 'start' }}>{unsynced} אימונים לא נשמרו ב-Google Health. הקש לשמירה</span>
-          </button>
-        )}
+        {showGoogle && <SyncAllBanner unsynced={history.filter((h) => !h.googleSynced)} onSynced={onSessionUpdate} />}
       </div>
 
       <div className="nav-grid">

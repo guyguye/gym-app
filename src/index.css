@@ -224,3 +224,6 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--accent); }
 /* reps: no numpad, so the value isn't a button visually */
 .stepper.small .val:active { background: none; }
 .sort-row .icon-btn { flex: none; }
+
+.ok-banner { background: #10261a; border-color: #1f5a35; color: var(--ok); }
+.banner .err { margin-top: 6px; }

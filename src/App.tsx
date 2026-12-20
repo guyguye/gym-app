@@ -177,6 +177,7 @@ export default function App() {
             setScreen('workout')
           }}
           go={setScreen}
+          onSessionUpdate={updateSession}
         />
       )}
     </div>

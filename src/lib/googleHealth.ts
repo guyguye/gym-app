@@ -78,7 +78,7 @@ function requestToken(gis: GIS): Promise<string> {
       client_id: GOOGLE_CLIENT_ID,
       scope: SCOPE,
       callback: (r) => {
-        if (!r.access_token) return reject(new Error(r.error_description ?? r.error ?? 'Google login failed'))
+        if (!r.access_token) return reject(new Error(loginError(r.error, r.error_description)))
         localStorage.setItem(
           K.token,
           JSON.stringify({ access: r.access_token, expiresAt: Date.now() + ((r.expires_in ?? 3600) - 60) * 1000 }),
@@ -86,10 +86,20 @@ function requestToken(gis: GIS): Promise<string> {
         localStorage.setItem(K.consented, '1')
         resolve(r.access_token)
       },
-      error_callback: (e) => reject(new Error(e.message ?? e.type)),
+      error_callback: (e) => reject(new Error(loginError(e.type, e.message))),
     })
     client.requestAccessToken({ prompt: hasConsented() ? '' : 'consent' })
   })
+}
+
+const TESTER_HELP =
+  'החשבון לא מאושר כבודק בפרויקט Google Cloud. צריך להוסיף אותו ב-Google Cloud Console ← Google Auth Platform ← Audience ← Test users.'
+
+function loginError(code?: string, desc?: string) {
+  if (code === 'access_denied') return TESTER_HELP
+  if (code === 'popup_closed') return 'חלון ההתחברות נסגר. אם הופיעה בו "שגיאה 403: access_denied": ' + TESTER_HELP
+  if (code === 'popup_failed_to_open') return 'חלון ההתחברות לא נפתח. נסה שוב.'
+  return desc ?? code ?? 'Google login failed'
 }
 
 const offset = (ts: number) => `${-new Date(ts).getTimezoneOffset() * 60}s`
@@ -101,17 +111,15 @@ function notesFor(s: Session) {
     e.sets.push(`${x.weight}×${x.reps}${x.kind === 'warmup' ? ' (חימום)' : ''}`)
     byEx.set(x.exerciseId, e)
   }
-  return [...byEx.values()].map((e) => `${e.name}: ${e.sets.join(', ')}`).join('\n')
+  return [...byEx.values()].map((e) => `${e.name}: ${e.sets.join(', ')}`).join('\n').slice(0, 1000)
 }
 
 export type GoogleResult = { ok: true } | { ok: false; error: string; needsLogin?: boolean }
 
-/** Write the workout as an exercise session. Needs a valid token (see connectGoogle). */
-export async function writeWorkout(s: Session): Promise<GoogleResult> {
-  const token = validToken()
-  if (!token) return { ok: false, error: 'נדרשת התחברות לגוגל', needsLogin: true }
-  const body = {
-    dataSource: { recordingMethod: 'ACTIVELY_MEASURED', platform: 'GOOGLE_WEB_API' },
+function bodyFor(s: Session, metricsSummary: Record<string, number>) {
+  return {
+    // platform/application are set by the server (output only)
+    dataSource: { recordingMethod: 'ACTIVELY_MEASURED' },
     exercise: {
       interval: {
         startTime: new Date(s.startedAt).toISOString(),
@@ -120,32 +128,58 @@ export async function writeWorkout(s: Session): Promise<GoogleResult> {
         endUtcOffset: offset(s.endedAt),
       },
       exerciseType: 'WEIGHTS',
-      displayName: 'אימון כוח',
+      displayName: 'אימון כוח', // ignored by Google for non-OTHER types
       activeDuration: `${Math.round((s.endedAt - s.startedAt) / 1000)}s`,
+      // Required field; heart rate / calories are filled in from the band
+      metricsSummary,
       notes: notesFor(s),
     },
   }
+}
+
+type ApiError = { status: number; reason?: string; message: string }
+
+async function post(token: string, body: unknown): Promise<ApiError | undefined> {
+  const res = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const text = await res.text()
+  let json: { error?: { message?: string; status?: string; details?: { reason?: string }[] } } = {}
   try {
-    const res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    if (res.status === 401) {
+    json = JSON.parse(text)
+  } catch {
+    /* not json */
+  }
+  if (res.ok && !json.error) return undefined // Operation (done) or DataPoint
+  const e = json.error
+  return { status: res.status, reason: e?.details?.find((d) => d.reason)?.reason ?? e?.status, message: e?.message ?? text.slice(0, 200) }
+}
+
+/** Write the workout as an exercise session. Needs a valid token (see connectGoogle). */
+export async function writeWorkout(s: Session): Promise<GoogleResult> {
+  const token = validToken()
+  if (!token) return { ok: false, error: 'נדרשת התחברות לגוגל', needsLogin: true }
+  try {
+    let err = await post(token, bodyFor(s, {}))
+    // If an empty summary is rejected, send a rough estimate (~4 kcal/min of strength training)
+    if (err?.status === 400 && /metrics/i.test(err.message)) {
+      err = await post(token, bodyFor(s, { caloriesKcal: Math.round(((s.endedAt - s.startedAt) / 60000) * 4) }))
+    }
+    if (!err) return { ok: true }
+    if (err.status === 401) {
       localStorage.removeItem(K.token)
-      return { ok: false, error: 'פג תוקף ההתחברות לגוגל', needsLogin: true }
+      return { ok: false, error: 'פג תוקף ההתחברות לגוגל. לחץ שוב לשמירה.', needsLogin: true }
     }
-    if (!res.ok) {
-      const t = await res.text()
-      let msg = t
-      try {
-        msg = JSON.parse(t)?.error?.message ?? t
-      } catch {
-        /* not json */
-      }
-      return { ok: false, error: `Google ${res.status}: ${msg.slice(0, 200)}` }
+    if (err.status === 403 && /SCOPE/i.test(`${err.reason} ${err.message}`)) {
+      disconnectGoogle() // next tap shows the consent screen again
+      return { ok: false, error: 'לא אושרה הרשאת הפעילות. לחץ שוב ובחלון של גוגל סמן את ההרשאה לפעילות וכושר.', needsLogin: true }
     }
-    return { ok: true }
+    if (/ACCOUNT_NOT_LINKED/.test(`${err.reason} ${err.message}`)) {
+      return { ok: false, error: 'חשבון הגוגל לא מקושר לחשבון Fitbit. צריך לקשר אותו באפליקציית Fitbit / Google Health.' }
+    }
+    return { ok: false, error: `Google ${err.status}${err.reason ? ` ${err.reason}` : ''}: ${err.message}` }
   } catch (e) {
     return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
   }
