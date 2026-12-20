@@ -7,6 +7,7 @@ import * as sp from '../lib/spotify'
 import { exportBackup, importBackup, type Backup } from '../lib/storage'
 import type { ChimeId, Exercise, ScreenMode, Settings } from '../types'
 import { appRootUrl } from '../config'
+import { disablePush, enablePush, pushState, schedulePush, type PushState } from '../lib/push'
 
 type Props = {
   settings: Settings
@@ -169,37 +170,16 @@ export function SettingsScreen({ settings, onSettings, program, onProgram, onImp
             { id: 'lock', label: '🔋 חיסכון (נעול)' },
           ]}
         />
-        {settings.screenMode === 'on' ? (
-          <p className="note" style={{ margin: 0 }}>
-            המסך לא נכבה במהלך האימון. בזמן מנוחה, או אחרי 30 שניות בלי מגע, הוא עובר לתצוגה שחורה ומעומעמת שחוסכת סוללה (במסך OLED). 10 שניות לפני סוף המנוחה הוא מתבהר שוב.
-          </p>
-        ) : (
-          <>
-            <div className="note">
-              במצב הזה כל לחיצה על "בוצע" מפעילה טיימר באפליקציית השעון של האייפון. הטיימר מופיע במסך הנעילה ומצלצל בסוף, כך שאפשר לנעול את הטלפון.
-              <br />
-              <b>הגדרה חד-פעמית: יוצרים קיצור באפליקציית "קיצורים" (Shortcuts):</b>
-              <ol>
-                <li>פותחים את "קיצורים", לוחצים +, וקוראים לקיצור בדיוק: <b>{settings.shortcutName}</b></li>
-                <li>מוסיפים את הפעולה <b>"הפעל טיימר"</b> (Start Timer).</li>
-                <li>בשדה הזמן בוחרים <b>"קלט הקיצור"</b> (Shortcut Input) ובוחרים יחידה <b>שניות</b>.</li>
-                <li>בהגדרות הקיצור (ⓘ) מגדירים שהקיצור מקבל קלט מסוג טקסט. אם אין קלט, הוא יכול לבקש קלט.</li>
-              </ol>
-              אחרי "בוצע" הטלפון יעבור לרגע לאפליקציית "קיצורים", ואז אפשר לנעול אותו. כשחוזרים לאפליקציה, היא ממשיכה בדיוק מאותה נקודה.
-            </div>
-            <div className="field">
-              <label>שם הקיצור</label>
-              <input type="text" value={settings.shortcutName} onChange={(e) => set('shortcutName', e.target.value)} />
-            </div>
-            <button
-              className="btn small ghost"
-              onClick={() => (location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(settings.shortcutName)}&input=text&text=10`)}
-            >
-              בדיקה: טיימר של 10 שניות
-            </button>
-          </>
-        )}
+        <p className="note" style={{ margin: 0 }}>
+          {settings.screenMode === 'on'
+            ? 'המסך לא נכבה במהלך האימון. בזמן מנוחה, או אחרי 30 שניות בלי מגע, הוא עובר לתצוגה שחורה ומעומעמת שחוסכת סוללה (במסך OLED). 10 שניות לפני סוף המנוחה הוא מתבהר שוב.'
+            : 'המסך נכבה כרגיל ואפשר לנעול את הטלפון. בסוף המנוחה תגיע התראה (צריך להפעיל למטה).'}
+        </p>
       </div>
+
+      {/* ---------- Push ---------- */}
+      <div className="section-title">התראה בסוף מנוחה (גם בטלפון נעול)</div>
+      <PushCard />
 
       {/* ---------- Backup ---------- */}
       <div className="section-title">גיבוי</div>
@@ -222,6 +202,54 @@ export function SettingsScreen({ settings, onSettings, program, onProgram, onImp
       </div>
 
       <p className="note center">{appRootUrl()}</p>
+    </div>
+  )
+}
+
+function PushCard() {
+  const [state, setState] = useState<PushState>(pushState())
+  const [err, setErr] = useState<string>()
+  const [sent, setSent] = useState(false)
+  const enable = () => {
+    setErr(undefined)
+    enablePush().then(
+      () => setState(pushState()),
+      (e: Error) => {
+        setErr(e.message)
+        setState(pushState())
+      },
+    )
+  }
+  return (
+    <div className="card stack">
+      {state === 'needs-install' && <p className="note" style={{ margin: 0 }}>התראות עובדות רק כשהאפליקציה מותקנת במסך הבית (Safari ← שיתוף ← "הוסף למסך הבית") ונפתחת משם.</p>}
+      {state === 'unsupported' && <p className="note" style={{ margin: 0 }}>המכשיר לא תומך בהתראות (צריך iOS 16.4 ומעלה).</p>}
+      {state === 'denied' && <p className="note" style={{ margin: 0 }}>ההתראות חסומות. מפעילים ב: הגדרות האייפון ← התראות ← אימון.</p>}
+      {state === 'off' && (
+        <>
+          <p className="note" style={{ margin: 0 }}>כשהטלפון נעול האפליקציה לא יכולה להשמיע את הפעמון, אז בסוף המנוחה תגיע התראה למסך הנעילה. כשהמסך פתוח תשמע רק את הפעמון הרגיל.</p>
+          <button className="btn primary block" onClick={enable}>הפעל התראות</button>
+        </>
+      )}
+      {state === 'on' && (
+        <>
+          <div className="okmsg">✓ התראות פעילות</div>
+          <button
+            className="btn block"
+            onClick={() => {
+              void schedulePush(Date.now() + 10_000, 'זו בדיקה. אם רואים את זה בטלפון נעול, הכל עובד.', 'בדיקת התראה')
+              setSent(true)
+            }}
+          >
+            {sent ? 'נשלח! נעל את הטלפון ל-10 שניות' : 'בדיקה: התראה בעוד 10 שניות'}
+          </button>
+          <p className="note" style={{ margin: 0 }}>
+            <b>רק התראות של האימון בזמן מצב "נא לא להפריע":</b> הגדרות האייפון ← מיקוד ← + ← מותאם אישית (למשל "חדר כושר") ← אפליקציות מותרות ← הוסף את "אימון". במצב שקט ההתראה רוטטת בלבד.
+          </p>
+          <button className="btn small ghost" onClick={() => void disablePush().then(() => setState(pushState()))}>כבה התראות</button>
+        </>
+      )}
+      {err && <div className="err">{err}</div>}
     </div>
   )
 }

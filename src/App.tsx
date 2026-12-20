@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { unlockAudio } from './lib/chime'
 import { preloadGoogle } from './lib/googleHealth'
+import { cancelPush } from './lib/push'
 import { startSession } from './lib/session'
 import { handleRedirect } from './lib/spotify'
 import * as store from './lib/storage'
@@ -13,7 +14,7 @@ import { Workout } from './screens/Workout'
 import type { ActiveSession, Exercise, Session, Settings } from './types'
 
 type Screen = 'home' | 'workout' | 'finish' | 'history' | 'editor' | 'settings'
-type Finished = { session: Session; previous: Session[]; orderChanged: boolean; order: string[] }
+type Finished = { session: Session; previous: Session[]; changes: string[]; sessionProgram: Exercise[] }
 
 export default function App() {
   const [active, setActiveState] = useState<ActiveSession | undefined>(store.loadActive)
@@ -69,23 +70,22 @@ export default function App() {
     }
     const previous = history.filter((h) => h.id !== session.id)
     await store.addSession(session)
-    const progIds = program.map((e) => e.id).filter((id) => active.order.includes(id))
-    const actIds = active.order.filter((id) => progIds.includes(id))
-    setFinished({ session, previous, orderChanged: progIds.join() !== actIds.join(), order: active.order })
+    void cancelPush()
+    const sessionProgram = active.order.map((id) => active.exercises.find((e) => e.id === id)).filter((e): e is Exercise => !!e)
+    setFinished({ session, previous, changes: programChanges(program, sessionProgram), sessionProgram })
     setActive(undefined)
     await reloadHistory()
     setScreen('finish')
   }
 
   const discard = () => {
+    void cancelPush()
     setActive(undefined)
     setScreen('home')
   }
 
-  const saveOrder = (order: string[]) => {
-    const inOrder = order.map((id) => program.find((e) => e.id === id)).filter((e): e is Exercise => !!e)
-    setProgram([...inOrder, ...program.filter((e) => !order.includes(e.id))])
-  }
+  // Exercises removed during the workout were skipped, not deleted: keep them (at the end).
+  const saveSessionProgram = (sp: Exercise[]) => setProgram([...sp, ...program.filter((e) => !sp.some((x) => x.id === e.id))])
 
   const updateSession = async (s: Session) => {
     await store.updateSession(s)
@@ -113,8 +113,8 @@ export default function App() {
         <Finish
           session={finished.session}
           previous={finished.previous}
-          orderChanged={finished.orderChanged}
-          onSaveOrder={() => saveOrder(finished.order)}
+          changes={finished.changes}
+          onSaveProgram={() => saveSessionProgram(finished.sessionProgram)}
           settings={settings}
           onSessionUpdate={(s) => void updateSession(s)}
           onHome={() => setScreen('home')}
@@ -181,4 +181,18 @@ export default function App() {
       )}
     </div>
   )
+}
+
+/** Human-readable list of differences between the saved program and the workout's copy. */
+function programChanges(program: Exercise[], sp: Exercise[]): string[] {
+  const out: string[] = []
+  const progIds = program.map((e) => e.id).filter((id) => sp.some((x) => x.id === id))
+  const spIds = sp.map((e) => e.id).filter((id) => progIds.includes(id))
+  if (progIds.join() !== spIds.join()) out.push('סדר התרגילים')
+  for (const e of sp) {
+    const p = program.find((x) => x.id === e.id)
+    if (!p) out.push(`נוסף "${e.name}"`)
+    else if (JSON.stringify({ ...p, demo: p.demo ?? null }) !== JSON.stringify({ ...p, ...e, demo: e.demo ?? null })) out.push(`"${e.name}"`)
+  }
+  return out
 }

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { recentlyClosed } from '../lib/ghost'
 
 export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grab" />
@@ -12,7 +14,8 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -27,6 +30,7 @@ function useRepeat(fn: () => void) {
   }
   const start = () => {
     stop()
+    if (recentlyClosed()) return
     fnRef.current()
     let delay = 450
     const tick = () => {
@@ -85,7 +89,7 @@ export function Stepper({
       <div className={`stepper ${small ? 'small' : ''}`}>
         {/* RTL: first child sits on the right → "+" on the right, "−" on the left */}
         <button className="step-btn" aria-label="הוסף" {...inc}>+</button>
-        <button className="val" onClick={() => setPad(true)}>
+        <button className="val" onClick={() => !small && !recentlyClosed() && setPad(true)} tabIndex={small ? -1 : undefined}>
           <div className="num">{display}</div>
           <div className="unit">{unit}</div>
         </button>

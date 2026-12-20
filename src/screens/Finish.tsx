@@ -6,15 +6,16 @@ import type { Session, Settings } from '../types'
 type Props = {
   session: Session
   previous: Session[] // history before this session (newest first)
-  orderChanged: boolean
-  onSaveOrder: () => void
+  /** What changed vs the saved program during this workout (empty = nothing). */
+  changes: string[]
+  onSaveProgram: () => void
   settings: Settings
   onSessionUpdate: (s: Session) => void
   onHome: () => void
 }
 
-export function Finish({ session, previous, orderChanged, onSaveOrder, settings, onSessionUpdate, onHome }: Props) {
-  const [orderAnswered, setOrderAnswered] = useState(!orderChanged)
+export function Finish({ session, previous, changes, onSaveProgram, settings, onSessionUpdate, onHome }: Props) {
+  const [orderAnswered, setOrderAnswered] = useState(changes.length === 0)
   const [s, setS] = useState(session)
 
   // Exercises in the order performed
@@ -40,9 +41,9 @@ export function Finish({ session, previous, orderChanged, onSaveOrder, settings,
 
       {!orderAnswered && (
         <div className="card stack">
-          <b>שינית את סדר התרגילים. לשמור את הסדר החדש כקבוע?</b>
+          <b>היו שינויים באימון: {changes.join(', ')}. לעדכן גם את התוכנית הקבועה?</b>
           <div className="row">
-            <button className="btn primary" style={{ flex: 1 }} onClick={() => { onSaveOrder(); setOrderAnswered(true) }}>כן, שמור</button>
+            <button className="btn primary" style={{ flex: 1 }} onClick={() => { onSaveProgram(); setOrderAnswered(true) }}>כן, עדכן</button>
             <button className="btn" style={{ flex: 1 }} onClick={() => setOrderAnswered(true)}>לא</button>
           </div>
         </div>

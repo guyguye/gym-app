@@ -2,8 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { RestTimer } from '../components/RestTimer'
 import { SortableList } from '../components/SortableList'
 import { SpotifyBar } from '../components/SpotifyBar'
+import { ExerciseDemo } from '../components/ExerciseDemo'
+import { ExerciseForm } from '../components/ExerciseForm'
 import { Sheet, Stepper } from '../components/ui'
 import { unlockAudio } from '../lib/chime'
+import { prefetchDemos } from '../lib/demos'
+import { markOverlayClosed } from '../lib/ghost'
+import { cancelPush, schedulePush } from '../lib/push'
+import { uid } from '../lib/storage'
 import {
   allComplete,
   doneCount,
@@ -20,7 +26,7 @@ import {
   totalSets,
 } from '../lib/session'
 import { useWakeLock } from '../lib/wakeLock'
-import type { ActiveSession, Session, Settings } from '../types'
+import type { ActiveSession, Exercise, Session, Settings } from '../types'
 
 type Props = {
   active: ActiveSession
@@ -83,10 +89,6 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
     if (isComplete(next, cur.id)) next.currentExerciseId = nextIncomplete(next, cur.id) ?? cur.id
     if (!allComplete(next)) {
       next = { ...next, restEndsAt: Date.now() + cur.restSec * 1000, restTotalSec: cur.restSec }
-      if (settings.screenMode === 'lock') {
-        const url = `shortcuts://run-shortcut?name=${encodeURIComponent(settings.shortcutName)}&input=text&text=${cur.restSec}`
-        window.setTimeout(() => (location.href = url), 50)
-      }
     }
     setActive(next)
     setUndo({ prev, label: `${cur.name}: ${fmtKg(d.weight)} ק״ג × ${d.reps}` })
@@ -95,9 +97,41 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
   }
 
   const endRest = useCallback(() => {
+    markOverlayClosed()
     setActive({ ...active, restEndsAt: undefined, restTotalSec: undefined })
     setLastTouch(Date.now())
   }, [active, setActive])
+
+  // ---- lock-screen alert: the worker pushes a notification at the rest end ----
+  const nextLabel = `${cur.name} · ${setLabel(cur, setIdx)} · ${fmtKg(d.weight)} ק״ג`
+  const scheduledFor = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    const at = resting ? active.restEndsAt : undefined
+    if (at === scheduledFor.current) return
+    if (at && at > Date.now() + 2000) void schedulePush(at, `הבא: ${nextLabel}`)
+    else if (scheduledFor.current) void cancelPush()
+    scheduledFor.current = at
+    // nextLabel is read at scheduling time only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resting, active.restEndsAt])
+
+  useEffect(() => prefetchDemos(active.exercises.map((e) => e.demo)), [active.exercises])
+
+  // ---- edit exercises during the workout (session copy only) ----
+  const [editId, setEditId] = useState<string>()
+  const editing = editId ? exById(active, editId) : undefined
+  const updateEx = (e: Exercise) => setActive({ ...active, exercises: active.exercises.map((x) => (x.id === e.id ? e : x)) })
+  const removeEx = (id: string) => {
+    const next: ActiveSession = { ...active, exercises: active.exercises.filter((x) => x.id !== id), order: active.order.filter((x) => x !== id) }
+    if (next.currentExerciseId === id) next.currentExerciseId = next.order.find((x) => !isComplete(next, x)) ?? next.order[0]
+    setActive(next)
+    setEditId(undefined)
+  }
+  const addEx = () => {
+    const e: Exercise = { id: uid(), muscle: '', name: 'תרגיל חדש', warmupSets: 1, workSets: 2, reps: 10, restSec: settings.defaultRestSec, step: 2.5 }
+    setActive({ ...active, exercises: [...active.exercises, e], order: [...active.order, e.id] })
+    setEditId(e.id)
+  }
 
   const jumpTo = (id: string) => {
     setActive({ ...active, currentExerciseId: id })
@@ -127,7 +161,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
   const recent = recentOpen ? recentFor(history, cur.id) : []
 
   return (
-    <div className="screen with-bar" onPointerDownCapture={() => setLastTouch(Date.now())} style={{ paddingBottom: 'calc(200px + var(--safe-b))' }}>
+    <div className="screen with-bar" onPointerDownCapture={() => !idleDim && setLastTouch(Date.now())} style={{ paddingBottom: 'calc(200px + var(--safe-b))' }}>
       <div className="w-top">
         <button className="btn small" onClick={() => setListOpen(true)}>☰ תרגילים</button>
         <div className="clock">
@@ -145,10 +179,11 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
       ) : (
         <>
           <button className="ex-card" onClick={() => setRecentOpen(true)}>
+            <ExerciseDemo id={cur.demo} />
             <div className="info">
               <div className="muscle">{cur.muscle}</div>
               <div className="name">{cur.name}</div>
-              <div className="hint">הקש לראות פעמים קודמות</div>
+              <div className="hint">הקש להדגמה והיסטוריה</div>
             </div>
             {cur.machine && (
               <div className="machine">
@@ -171,6 +206,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
           <Stepper small value={d.reps} step={1} unit="חזרות" allowDecimal={false} onChange={(reps) => setDraft({ ...d, reps })} />
 
           <div className="w-tools">
+            <button className="btn" onClick={() => setEditId(cur.id)}>✎ ערוך</button>
             <button className="btn" onClick={postpone} disabled={!nextEx}>⤓ דחה לסוף</button>
           </div>
           {nextEx && <div className="next-up">אחר כך: {nextEx.name}{nextEx.machine ? ` (מכשיר ${nextEx.machine})` : ''}</div>}
@@ -205,7 +241,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
           endsAt={active.restEndsAt!}
           totalSec={active.restTotalSec ?? cur.restSec}
           settings={settings}
-          nextLabel={`${cur.name} · ${setLabel(cur, setIdx)} · ${fmtKg(d.weight)} ק״ג`}
+          nextLabel={nextLabel}
           onAdd={(s) => setActive({ ...active, restEndsAt: active.restEndsAt! + s * 1000, restTotalSec: (active.restTotalSec ?? cur.restSec) + s })}
           onDone={endRest}
         />
@@ -216,9 +252,10 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
       {idleDim && (
         <div
           className="dim-screen"
-          onPointerDown={(e) => {
-            e.preventDefault()
+          // Dismiss on click (not pointerdown) so the tap isn't delivered to the control underneath
+          onClick={(e) => {
             e.stopPropagation()
+            markOverlayClosed()
             setLastTouch(Date.now())
           }}
         >
@@ -246,10 +283,14 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
                     <div className="s">{e.muscle}{e.machine ? ` · מכשיר ${e.machine}` : ''}{id === cur.id ? ' · עכשיו' : ''}</div>
                   </button>
                   <span className={`badge ${complete ? 'ok' : ''}`}>{complete ? '✓' : `${n}/${totalSets(e)}`}</span>
+                  {!complete && (
+                    <button className="icon-btn" aria-label={`ערוך ${e.name}`} onClick={() => setEditId(id)}>✎</button>
+                  )}
                 </>
               )
             }}
           />
+          <button className="btn block" onClick={addEx}>+ הוסף תרגיל לאימון</button>
           <button className="btn ghost block" style={{ marginTop: 12 }} onClick={onHome}>⌂ מסך הבית (האימון נשאר פתוח)</button>
           <button className="btn danger ghost block" onClick={() => confirm('למחוק את האימון בלי לשמור?') && onDiscard()}>
             מחק אימון בלי לשמור
@@ -257,8 +298,27 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
         </Sheet>
       )}
 
+      {editing && (
+        <Sheet title="עריכת תרגיל (לאימון הזה)" onClose={() => setEditId(undefined)}>
+          <ExerciseForm
+            ex={editing}
+            onChange={updateEx}
+            minSets={doneCount(active, editing.id)}
+            deleteLabel="הסר מהאימון הזה"
+            onDelete={
+              doneCount(active, editing.id) === 0 && active.order.length > 1
+                ? () => confirm(`להסיר את "${editing.name}" מהאימון הזה?`) && removeEx(editing.id)
+                : undefined
+            }
+          />
+          <p className="note" style={{ margin: 0 }}>השינויים חלים על האימון הזה. בסיום תישאל אם לעדכן גם את התוכנית הקבועה.</p>
+        </Sheet>
+      )}
+
       {recentOpen && (
         <Sheet title={cur.name} onClose={() => setRecentOpen(false)}>
+          {cur.demo && <ExerciseDemo id={cur.demo} size="large" />}
+          {recent.length > 0 && <div className="section-title">פעמים קודמות</div>}
           {recent.length === 0 && <p className="muted center">עוד אין היסטוריה לתרגיל הזה</p>}
           {recent.map((r) => (
             <div key={r.date} className="card">

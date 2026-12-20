@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { ExerciseForm } from '../components/ExerciseForm'
 import { SortableList } from '../components/SortableList'
-import { MiniStep, Seg, Sheet } from '../components/ui'
-import { fmtClock, fmtKg } from '../lib/session'
+import { Sheet } from '../components/ui'
+import { fmtClock } from '../lib/session'
 import { uid } from '../lib/storage'
 import type { Exercise } from '../types'
 
@@ -81,46 +82,5 @@ export function ProgramEditor({ program, onChange, onReset, defaultRestSec, hasA
         </Sheet>
       )}
     </div>
-  )
-}
-
-function ExerciseForm({ ex, onChange, onDelete }: { ex: Exercise; onChange: (e: Exercise) => void; onDelete: () => void }) {
-  const set = <K extends keyof Exercise>(k: K, v: Exercise[K]) => onChange({ ...ex, [k]: v })
-  const row = (label: string, el: ReactNode) => (
-    <div className="setting-row">
-      <span>{label}</span>
-      {el}
-    </div>
-  )
-  return (
-    <>
-      <div className="field">
-        <label>שם התרגיל</label>
-        <input type="text" value={ex.name} onChange={(e) => set('name', e.target.value)} />
-      </div>
-      <div className="row">
-        <div className="field" style={{ flex: 2 }}>
-          <label>קבוצת שריר</label>
-          <input type="text" value={ex.muscle} onChange={(e) => set('muscle', e.target.value)} />
-        </div>
-        <div className="field" style={{ flex: 1 }}>
-          <label>מס׳ מכשיר</label>
-          <input type="text" inputMode="numeric" value={ex.machine ?? ''} onChange={(e) => set('machine', e.target.value || undefined)} />
-        </div>
-      </div>
-      {row('סטי חימום', <MiniStep value={ex.warmupSets} max={5} onChange={(v) => set('warmupSets', v)} />)}
-      {row('סטי עבודה', <MiniStep value={ex.workSets} min={1} max={10} onChange={(v) => set('workSets', v)} />)}
-      {row('חזרות', <MiniStep value={ex.reps} min={1} max={50} onChange={(v) => set('reps', v)} />)}
-      {row('מנוחה', <MiniStep value={ex.restSec} step={15} min={15} max={600} fmt={fmtClock} onChange={(v) => set('restSec', v)} />)}
-      <div className="field">
-        <label>קפיצת משקל בכפתורי +/−</label>
-        <Seg<string>
-          value={String(ex.step)}
-          onChange={(v) => set('step', Number(v))}
-          options={[1, 2.5, 5, 10].map((n) => ({ id: String(n), label: `${fmtKg(n)} ק״ג` }))}
-        />
-      </div>
-      <button className="btn danger ghost block" onClick={onDelete}>מחק תרגיל</button>
-    </>
   )
 }

@@ -9,6 +9,8 @@ export type Exercise = {
   restSec: number
   /** Weight increment for the +/- buttons (kg). */
   step: number
+  /** free-exercise-db id used for the demo animation. */
+  demo?: string
 }
 
 export type Program = { exercises: Exercise[] }
@@ -60,7 +62,6 @@ export type Settings = {
   chime: ChimeId
   volume: number // 0..1
   defaultRestSec: number
-  shortcutName: string
   googleEnabled: boolean
   /** When the band records the workout itself, don't write a session to Google Health. */
   bandRecords: boolean

@@ -1,5 +1,5 @@
 import { get, set } from 'idb-keyval'
-import { DEFAULT_PROGRAM } from '../data/program'
+import { DEFAULT_PROGRAM, withDemos } from '../data/program'
 import type { ActiveSession, Exercise, Session, Settings } from '../types'
 
 const K = {
@@ -25,7 +25,8 @@ function writeJSON(key: string, value: unknown) {
 
 // ---------- program ----------
 export function loadProgram(): Exercise[] {
-  return readJSON<Exercise[]>(K.program) ?? structuredClone(DEFAULT_PROGRAM)
+  const p = readJSON<Exercise[]>(K.program)
+  return p ? withDemos(p) : structuredClone(DEFAULT_PROGRAM)
 }
 export function saveProgram(p: Exercise[]) {
   writeJSON(K.program, p)
@@ -41,7 +42,6 @@ export const DEFAULT_SETTINGS: Settings = {
   chime: 'bell',
   volume: 0.7,
   defaultRestSec: 120,
-  shortcutName: 'מנוחה',
   googleEnabled: true,
   bandRecords: false,
   favorites: [],
@@ -55,7 +55,8 @@ export function saveSettings(s: Settings) {
 
 // ---------- active session ----------
 export function loadActive(): ActiveSession | undefined {
-  return readJSON<ActiveSession>(K.active)
+  const a = readJSON<ActiveSession>(K.active)
+  return a && { ...a, exercises: withDemos(a.exercises) }
 }
 export function saveActive(a: ActiveSession | undefined) {
   writeJSON(K.active, a)

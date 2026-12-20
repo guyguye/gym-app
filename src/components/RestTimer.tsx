@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { playChime, playTick } from '../lib/chime'
+import { cancelPush } from '../lib/push'
 import { fmtClock } from '../lib/session'
 import type { Settings } from '../types'
 
@@ -20,6 +21,7 @@ export function RestTimer({ endsAt, totalSec, settings, nextLabel, onAdd, onDone
   const [lastTouch, setLastTouch] = useState(Date.now())
   const ticked = useRef<number | undefined>(undefined)
   const chimed = useRef<number | undefined>(undefined)
+  const pushCancelled = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 200)
@@ -32,6 +34,11 @@ export function RestTimer({ endsAt, totalSec, settings, nextLabel, onAdd, onDone
     if (left <= BRIGHT_LAST_SEC && left > BRIGHT_LAST_SEC - 1.5 && ticked.current !== endsAt) {
       ticked.current = endsAt
       playTick(settings.volume)
+    }
+    // App is open at the end of the rest → our chime plays; drop the lock-screen push
+    if (left <= 1.5 && left > 0 && pushCancelled.current !== endsAt && document.visibilityState === 'visible') {
+      pushCancelled.current = endsAt
+      void cancelPush()
     }
     if (left <= 0 && chimed.current !== endsAt) {
       chimed.current = endsAt

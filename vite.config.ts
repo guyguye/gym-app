@@ -30,6 +30,20 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         // OAuth redirects (?code=) must still load the app shell offline-first
         navigateFallback: 'index.html',
+        // Push notification handlers (rest-end alert while the phone is locked)
+        importScripts: ['push-sw.js'],
+        runtimeCaching: [
+          {
+            // Exercise demo images + the exercise index (free-exercise-db, public domain)
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-demos',
+              expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],

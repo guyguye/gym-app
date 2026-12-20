@@ -1,3 +1,4 @@
+import { pushState } from '../lib/push'
 import { SpotifyBar } from '../components/SpotifyBar'
 import { Seg } from '../components/ui'
 import { doneCount, fmtDate, fmtDuration } from '../lib/session'
@@ -56,6 +57,13 @@ export function Home({ active, program, history, settings, onSettings, onStart, 
             ]}
           />
         </div>
+
+        {pushState() === 'off' && (
+          <button className="banner" onClick={() => go('settings')}>
+            <span>🔔</span>
+            <span style={{ flex: 1, textAlign: 'start' }}>הפעל התראה בסוף מנוחה, כדי לשמוע גם כשהטלפון נעול. הקש להגדרה</span>
+          </button>
+        )}
 
         {unsynced > 0 && (
           <button className="banner" onClick={() => go('history')}>

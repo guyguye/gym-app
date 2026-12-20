@@ -13,3 +13,21 @@ export const DEFAULT_PROGRAM: Exercise[] = [
   { id: 'triceps-pushdown', muscle: 'יד אחורית', name: 'פשיטת מרפק בקרוס כבל', ...base },
   { id: 'biceps-curl', muscle: 'יד קדמית', name: 'כפיפת מרפק בפולי תחתון', ...base },
 ]
+
+/** Demo images (free-exercise-db ids, public domain) for the built-in exercises. */
+export const DEFAULT_DEMOS: Record<string, string> = {
+  'leg-press': 'Leg_Press',
+  'leg-curl': 'Seated_Leg_Curl',
+  'calf-raise': 'Calf_Press_On_The_Leg_Press_Machine',
+  'shoulder-press': 'Leverage_Shoulder_Press',
+  'chest-press': 'Leverage_Chest_Press',
+  'lat-pulldown': 'Wide-Grip_Lat_Pulldown',
+  'seated-row': 'Seated_Cable_Rows',
+  'triceps-pushdown': 'Triceps_Pushdown',
+  'biceps-curl': 'Standing_Biceps_Cable_Curl',
+}
+for (const e of DEFAULT_PROGRAM) e.demo = DEFAULT_DEMOS[e.id]
+
+/** Fill in demo ids for programs saved before demos existed. */
+export const withDemos = (list: Exercise[]): Exercise[] =>
+  list.map((e) => (e.demo === undefined && DEFAULT_DEMOS[e.id] ? { ...e, demo: DEFAULT_DEMOS[e.id] } : e))

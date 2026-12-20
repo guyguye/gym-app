@@ -1,0 +1,13 @@
+name = "gym-push"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "TIMER"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]
+
+# Secret (wrangler secret put VAPID_PRIVATE_JWK): the VAPID private key as JWK JSON
