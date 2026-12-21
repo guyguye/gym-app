@@ -313,3 +313,11 @@ export async function listReconciled(): Promise<{ ok: true; items: ReconciledIte
 }
 
 export { connectDiag }
+
+/** Diagnostic: a 10-minute test workout at 04:00 today, a time with no band activity. */
+export function writeTestWorkout(): Promise<GoogleResult> {
+  const d = new Date()
+  d.setHours(4, 0, 0, 0)
+  const startedAt = d.getTime()
+  return writeWorkout({ id: 'test', startedAt, endedAt: startedAt + 10 * 60_000, sets: [], googleSynced: false })
+}

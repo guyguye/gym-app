@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { MiniStep, Seg, Switch } from '../components/ui'
 import { CHIMES, playChime, unlockAudio } from '../lib/chime'
-import { connectDiag, connectGoogle, disconnectGoogle, hasConsented, lastWriteResponse, listMyWorkouts, listReconciled, whoAmI, type ReconciledItem, type StoredWorkout } from '../lib/googleHealth'
+import { connectDiag, connectGoogle, disconnectGoogle, hasConsented, lastWriteResponse, listMyWorkouts, listReconciled, whoAmI, writeTestWorkout, type ReconciledItem, type StoredWorkout } from '../lib/googleHealth'
 import { fmtClock } from '../lib/session'
 import * as sp from '../lib/spotify'
 import { exportBackup, importBackup, type Backup } from '../lib/storage'
@@ -263,6 +263,7 @@ function GoogleCheck() {
   const [showRaw, setShowRaw] = useState(false)
   const [email, setEmail] = useState<string>()
   const [rec, setRec] = useState<ReconciledItem[]>()
+  const [test, setTest] = useState<string>()
   const last = lastWriteResponse()
   const fmt = (iso: string) => {
     const d = new Date(iso)
@@ -292,6 +293,18 @@ function GoogleCheck() {
       <button className="btn block ghost" onClick={run} disabled={state === 'loading'}>
         {state === 'loading' ? 'בודק…' : 'בדוק מה נשמר בגוגל'}
       </button>
+      <button
+        className="btn small ghost"
+        onClick={() => {
+          setTest('שומר…')
+          connectGoogle()
+            .then(() => writeTestWorkout())
+            .then((r) => setTest(r.ok ? 'נשמר אימון בדיקה (04:00–04:10 היום). עכשיו לחץ "בדוק".' : r.error), (e: Error) => setTest(e.message))
+        }}
+      >
+        בדיקה: שמור אימון של 10 דק׳ ב-04:00 היום
+      </button>
+      {test && <div className="note">{test}</div>}
       {err && <div className="err">{err}</div>}
       {email && <div className="note">1. האפליקציה כותבת לחשבון: <b dir="ltr">{email}</b></div>}
       {rec && (
@@ -299,7 +312,7 @@ function GoogleCheck() {
           2. בתצוגה המאוחדת של גוגל (מה שרואים באפליקציה): {rec.length === 0 ? 'אין אימונים' : `${rec.length} אימונים`}
           {rec.map((w) => (
             <div key={w.name}>
-              • {fmt(w.start)}–{fmt(w.end).split(' ').pop()} · {w.type} · {w.source === 'app' ? 'מהאפליקציה' : w.source === 'band' ? 'מהצמיד' : 'מקור אחר'}
+              • <span dir="ltr">{fmt(w.start)}–{fmt(w.end).split(' ').pop()}</span> · {w.type} · {w.source === 'app' ? 'מהאפליקציה' : w.source === 'band' ? 'מהצמיד' : 'מקור אחר'}
               <span dir="ltr"> ({w.platform ?? '?'}{w.app ? ` / ${w.app}` : ''})</span>
             </div>
           ))}
@@ -312,7 +325,7 @@ function GoogleCheck() {
           גוגל שמרה {items.length} אימונים מהאפליקציה:
           {items.map((w) => (
             <div key={w.name}>
-              • {fmt(w.start)}–{fmt(w.end).split(' ').pop()} · {w.type}
+              • <span dir="ltr">{fmt(w.start)}–{fmt(w.end).split(' ').pop()}</span> · {w.type}
               {w.displayName ? ` · ${w.displayName}` : ''}
             </div>
           ))}
