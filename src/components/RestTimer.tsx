@@ -5,7 +5,7 @@ import { fmtClock, fmtKg } from '../lib/session'
 import type { Settings } from '../types'
 import { MiniStep } from './ui'
 
-const DIM_AFTER_MS = 20000 // dim this long after the last touch
+const DIM_AFTER_MS = 30000 // dim this long after the last touch
 const BRIGHT_LAST_SEC = 10 // brighten again for the last seconds
 
 export type WeightLine = { text: string; sub?: string; weight: number; step: number; onWeight: (w: number) => void }

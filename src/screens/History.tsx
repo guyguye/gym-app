@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { GoogleSync } from '../components/GoogleSync'
 import { ProgressChart } from '../components/ProgressChart'
+import { ShareReport } from '../components/ShareReport'
 import { Seg, Sheet } from '../components/ui'
 import { fmtDate, fmtDuration, fmtKg, topWeight } from '../lib/session'
-import type { Session, Settings } from '../types'
+import type { Exercise, Session, Settings } from '../types'
 
 type Props = {
   history: Session[]
+  /** Saved program (for English exercise names in the report). */
+  program: Exercise[]
   settings: Settings
   onUpdate: (s: Session) => void
   onDelete: (id: string) => void
@@ -15,7 +18,7 @@ type Props = {
 
 type Tab = 'sessions' | 'exercises'
 
-export function History({ history, settings, onUpdate, onDelete, onBack }: Props) {
+export function History({ history, program, settings, onUpdate, onDelete, onBack }: Props) {
   const [tab, setTab] = useState<Tab>('sessions')
   const [openId, setOpenId] = useState<string>()
   const [exId, setExId] = useState<string>()
@@ -86,6 +89,8 @@ export function History({ history, settings, onUpdate, onDelete, onBack }: Props
               </div>
             )
           })}
+          <div className="section-title">שתף סיכום</div>
+          <ShareReport session={open} exercises={program} previous={history.filter((h) => h.startedAt < open.startedAt)} />
           {showGoogle && <GoogleSync session={open} onSynced={onUpdate} />}
           <button
             className="btn danger ghost block"

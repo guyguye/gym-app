@@ -127,6 +127,7 @@ export default function App() {
       content = (
         <History
           history={history}
+          program={program}
           settings={settings}
           onUpdate={(s) => void updateSession(s)}
           onDelete={(id) => void store.deleteSession(id).then(reloadHistory)}
