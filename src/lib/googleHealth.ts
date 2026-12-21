@@ -7,7 +7,8 @@ import type { Session } from '../types'
 
 const SCOPE = 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly'
 const ENDPOINT = 'https://health.googleapis.com/v4/users/me/dataTypes/exercise/dataPoints'
-const K = { token: 'gym.google.token.v1', consented: 'gym.google.consented', lastWrite: 'gym.google.lastWrite' }
+const READ_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly']
+const K = { diagToken: 'gym.google.diagToken.v1', diagConsented: 'gym.google.diagConsented', token: 'gym.google.token.v1', consented: 'gym.google.consented', lastWrite: 'gym.google.lastWrite' }
 
 type TokenResp = { access_token?: string; expires_in?: number; error?: string; error_description?: string }
 type TokenClient = { requestAccessToken: (o?: { prompt?: string }) => void }
@@ -44,9 +45,9 @@ export function preloadGoogle() {
   void loadGis().catch(() => {})
 }
 
-function validToken(): string | undefined {
+function validToken(key: string = K.token): string | undefined {
   try {
-    const t = JSON.parse(localStorage.getItem(K.token) ?? '') as { access: string; expiresAt: number }
+    const t = JSON.parse(localStorage.getItem(key) ?? '') as { access: string; expiresAt: number }
     return Date.now() < t.expiresAt ? t.access : undefined
   } catch {
     return undefined
@@ -56,6 +57,8 @@ function validToken(): string | undefined {
 export const hasValidToken = () => !!validToken()
 export const hasConsented = () => localStorage.getItem(K.consented) === '1'
 export function disconnectGoogle() {
+  localStorage.removeItem(K.diagToken)
+  localStorage.removeItem(K.diagConsented)
   localStorage.removeItem(K.token)
   localStorage.removeItem(K.consented)
 }
@@ -64,31 +67,37 @@ export function disconnectGoogle() {
  * Must be called from a user gesture (opens Google's popup). When the GIS script is
  * already loaded the popup is opened synchronously inside the tap, which iOS requires.
  */
-export function connectGoogle(): Promise<string> {
-  const existing = validToken()
+export function connectGoogle(extraScopes?: string[]): Promise<string> {
+  const diag = !!extraScopes?.length
+  const existing = validToken(diag ? K.diagToken : K.token)
   if (existing) return Promise.resolve(existing)
   const w = window as unknown as { google?: GIS }
-  if (w.google?.accounts?.oauth2) return requestToken(w.google)
-  return loadGis().then(requestToken)
+  if (w.google?.accounts?.oauth2) return requestToken(w.google, extraScopes)
+  return loadGis().then((g) => requestToken(g, extraScopes))
 }
 
-function requestToken(gis: GIS): Promise<string> {
+/** Separate token (write + read + identity) used only by the diagnostic, so normal saves never ask for more. */
+const connectDiag = () => connectGoogle(READ_SCOPES)
+
+function requestToken(gis: GIS, extraScopes?: string[]): Promise<string> {
+  const diag = !!extraScopes?.length
   return new Promise((resolve, reject) => {
     const client = gis.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
-      scope: SCOPE,
+      scope: [SCOPE, ...(extraScopes ?? [])].join(' '),
       callback: (r) => {
         if (!r.access_token) return reject(new Error(loginError(r.error, r.error_description)))
         localStorage.setItem(
-          K.token,
+          diag ? K.diagToken : K.token,
           JSON.stringify({ access: r.access_token, expiresAt: Date.now() + ((r.expires_in ?? 3600) - 60) * 1000 }),
         )
-        localStorage.setItem(K.consented, '1')
+        localStorage.setItem(diag ? K.diagConsented : K.consented, '1')
         resolve(r.access_token)
       },
       error_callback: (e) => reject(new Error(loginError(e.type, e.message))),
     })
-    client.requestAccessToken({ prompt: hasConsented() ? '' : 'consent' })
+    const consented = diag ? localStorage.getItem(K.diagConsented) === '1' : hasConsented()
+    client.requestAccessToken({ prompt: consented ? '' : 'consent' })
   })
 }
 
@@ -244,3 +253,63 @@ export async function listMyWorkouts(): Promise<{ ok: true; items: StoredWorkout
     return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
   }
 }
+
+export type ReconciledItem = { name: string; start: string; end: string; type: string; source: 'app' | 'band' | 'other'; platform?: string; app?: string }
+
+const READ_ERR = (res: Response, json: { error?: { message?: string; status?: string } }, text: string) =>
+  `Google ${res.status}${json.error?.status ? ` ${json.error.status}` : ''}: ${json.error?.message ?? text.slice(0, 200)}`
+
+/** Which Google account the token belongs to (openid email). */
+export async function whoAmI(): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const token = validToken(K.diagToken)
+  if (!token) return { ok: false, error: 'נדרשת התחברות לגוגל' }
+  try {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } })
+    const j = (await res.json()) as { email?: string; error?: { message?: string } }
+    if (!res.ok || !j.email) return { ok: false, error: `userinfo ${res.status}: ${j.error?.message ?? 'no email'}` }
+    return { ok: true, email: j.email }
+  } catch (e) {
+    return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
+  }
+}
+
+/** The unified "what the user sees in the Google app" stream (all sources). */
+export async function listReconciled(): Promise<{ ok: true; items: ReconciledItem[] } | { ok: false; error: string }> {
+  const token = validToken(K.diagToken)
+  if (!token) return { ok: false, error: 'נדרשת התחברות לגוגל' }
+  try {
+    const res = await fetch(`${ENDPOINT}:reconcile?pageSize=25`, { headers: { Authorization: `Bearer ${token}` } })
+    const text = await res.text()
+    let json: ListResp = {}
+    try {
+      json = JSON.parse(text)
+    } catch {
+      /* not json */
+    }
+    if (!res.ok || json.error) {
+      if (res.status === 401) localStorage.removeItem(K.diagToken)
+      return { ok: false, error: READ_ERR(res, json, text) }
+    }
+    return {
+      ok: true,
+      items: (json.dataPoints ?? []).map((d) => {
+        const platform = d.dataSource?.platform
+        const app = d.dataSource?.application ? Object.values(d.dataSource.application).join(' ') : undefined
+        const mine = /gym-app|guyguye|\bapp\b/i.test(`${app ?? ''}`) || (!!app && !/fitbit|google/i.test(app))
+        return {
+          name: d.name,
+          start: d.exercise?.interval?.startTime ?? '?',
+          end: d.exercise?.interval?.endTime ?? '?',
+          type: d.exercise?.exerciseType ?? '?',
+          source: mine ? 'app' : /FITBIT|WEARABLE|DEVICE/i.test(`${platform}`) ? 'band' : 'other',
+          platform,
+          app,
+        }
+      }),
+    }
+  } catch (e) {
+    return { ok: false, error: `שגיאת רשת: ${(e as Error).message}` }
+  }
+}
+
+export { connectDiag }

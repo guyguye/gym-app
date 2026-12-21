@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { MiniStep, Seg, Switch } from '../components/ui'
 import { CHIMES, playChime, unlockAudio } from '../lib/chime'
-import { connectGoogle, disconnectGoogle, hasConsented, lastWriteResponse, listMyWorkouts, type StoredWorkout } from '../lib/googleHealth'
+import { connectDiag, connectGoogle, disconnectGoogle, hasConsented, lastWriteResponse, listMyWorkouts, listReconciled, whoAmI, type ReconciledItem, type StoredWorkout } from '../lib/googleHealth'
 import { fmtClock } from '../lib/session'
 import * as sp from '../lib/spotify'
 import { exportBackup, importBackup, type Backup } from '../lib/storage'
@@ -261,6 +261,8 @@ function GoogleCheck() {
   const [items, setItems] = useState<StoredWorkout[]>()
   const [err, setErr] = useState<string>()
   const [showRaw, setShowRaw] = useState(false)
+  const [email, setEmail] = useState<string>()
+  const [rec, setRec] = useState<ReconciledItem[]>()
   const last = lastWriteResponse()
   const fmt = (iso: string) => {
     const d = new Date(iso)
@@ -269,11 +271,20 @@ function GoogleCheck() {
   const run = () => {
     setErr(undefined)
     setItems(undefined)
+    setEmail(undefined)
+    setRec(undefined)
     setState('loading')
     // connect inside the tap so the popup is allowed, then read
-    connectGoogle()
-      .then(() => listMyWorkouts())
-      .then((r) => (r.ok ? setItems(r.items) : setErr(r.error)), (e: Error) => setErr(e.message))
+    connectDiag()
+      .then(async () => {
+        const [w, m, r] = await Promise.all([whoAmI(), listMyWorkouts(), listReconciled()])
+        if (w.ok) setEmail(w.email)
+        else setErr((x) => x ?? w.error)
+        if (m.ok) setItems(m.items)
+        else setErr((x) => x ?? m.error)
+        if (r.ok) setRec(r.items)
+        else setErr((x) => x ?? r.error)
+      }, (e: Error) => setErr(e.message))
       .finally(() => setState('idle'))
   }
   return (
@@ -282,6 +293,19 @@ function GoogleCheck() {
         {state === 'loading' ? 'בודק…' : 'בדוק מה נשמר בגוגל'}
       </button>
       {err && <div className="err">{err}</div>}
+      {email && <div className="note">1. האפליקציה כותבת לחשבון: <b dir="ltr">{email}</b></div>}
+      {rec && (
+        <div className="note">
+          2. בתצוגה המאוחדת של גוגל (מה שרואים באפליקציה): {rec.length === 0 ? 'אין אימונים' : `${rec.length} אימונים`}
+          {rec.map((w) => (
+            <div key={w.name}>
+              • {fmt(w.start)}–{fmt(w.end).split(' ').pop()} · {w.type} · {w.source === 'app' ? 'מהאפליקציה' : w.source === 'band' ? 'מהצמיד' : 'מקור אחר'}
+              <span dir="ltr"> ({w.platform ?? '?'}{w.app ? ` / ${w.app}` : ''})</span>
+            </div>
+          ))}
+          <div>3. אם יש אימון "מהצמיד" באותן שעות כמו אימון שלך, ייתכן שגוגל מעדיפה אותו.</div>
+        </div>
+      )}
       {items && items.length === 0 && <div className="note">גוגל לא מחזירה אף אימון שהאפליקציה שמרה.</div>}
       {items && items.length > 0 && (
         <div className="note">
