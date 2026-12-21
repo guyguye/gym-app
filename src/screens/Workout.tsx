@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RestTimer } from '../components/RestTimer'
+import { WarmupTimer } from '../components/WarmupTimer'
 import { SortableList } from '../components/SortableList'
 import { SpotifyBar } from '../components/SpotifyBar'
 import { ExerciseDemo } from '../components/ExerciseDemo'
@@ -18,9 +19,11 @@ import {
   fmtDate,
   fmtKg,
   isComplete,
+  isWarmingUp,
   kindOf,
   nextIncomplete,
   recentFor,
+  remainingSets,
   setLabel,
   suggestWeight,
   totalSets,
@@ -46,6 +49,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
   const setIdx = Math.min(doneCount(active, cur.id), totalSets(cur) - 1)
   const finishedAll = allComplete(active)
   const resting = !!active.restEndsAt && !finishedAll
+  const warming = isWarmingUp(active)
 
   // ---- draft weight / reps for the current set ----
   const key = `${cur.id}:${setIdx}`
@@ -59,7 +63,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
-  const idleDim = settings.screenMode === 'on' && !resting && now - lastTouch > IDLE_DIM_MS
+  const idleDim = settings.screenMode === 'on' && !resting && !warming && now - lastTouch > IDLE_DIM_MS
   useWakeLock(settings.screenMode === 'on')
 
   // ---- undo ----
@@ -115,6 +119,21 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resting, active.restEndsAt])
 
+  // Next exercise / weight changed during the rest → refresh the pending notification (debounced)
+  const pushedLabel = useRef<string>(nextLabel)
+  useEffect(() => {
+    const at = resting ? active.restEndsAt : undefined
+    if (!at || at <= Date.now() + 2000 || nextLabel === pushedLabel.current) {
+      if (!resting) pushedLabel.current = nextLabel
+      return
+    }
+    const t = window.setTimeout(() => {
+      pushedLabel.current = nextLabel
+      void schedulePush(at, `הבא: ${nextLabel}`)
+    }, 800)
+    return () => window.clearTimeout(t)
+  }, [nextLabel, resting, active.restEndsAt])
+
   useEffect(() => prefetchDemos(active.exercises.map((e) => e.demo)), [active.exercises])
 
   // ---- edit exercises during the workout (session copy only) ----
@@ -136,6 +155,22 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
   const jumpTo = (id: string) => {
     setActive({ ...active, currentExerciseId: id })
     setListOpen(false)
+  }
+
+  const setNextWeight = (weight: number) => setDraft({ ...d, weight })
+  const lastSet = active.sets[active.sets.length - 1]
+  const lastEx = lastSet && exById(active, lastSet.exerciseId)
+  const setLastWeight = (weight: number) => {
+    const sets = active.sets.slice()
+    sets[sets.length - 1] = { ...lastSet, weight }
+    setActive({ ...active, sets })
+    setUndo(undefined)
+  }
+  const endWarmup = () => {
+    markOverlayClosed()
+    cancelPush()
+    setActive({ ...active, warmup: active.warmup && { ...active.warmup, endedAt: Date.now() } })
+    setLastTouch(Date.now())
   }
 
   const postpone = () => {
@@ -242,8 +277,33 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
           totalSec={active.restTotalSec ?? cur.restSec}
           settings={settings}
           nextLabel={nextLabel}
+          next={{
+            text: `${cur.name}${cur.machine ? ` (${cur.machine})` : ''}`,
+            sub: setLabel(cur, setIdx),
+            weight: d.weight,
+            step: cur.step,
+            onWeight: setNextWeight,
+          }}
+          prev={
+            lastSet && lastEx
+              ? { text: `${lastSet.exerciseName} · ×${lastSet.reps}`, weight: lastSet.weight, step: lastEx.step, onWeight: setLastWeight }
+              : undefined
+          }
+          progressText={`${completedCount}/${active.order.length} תרגילים · נשארו ${remainingSets(active)} סטים`}
+          onOpenList={() => setListOpen(true)}
           onAdd={(s) => setActive({ ...active, restEndsAt: active.restEndsAt! + s * 1000, restTotalSec: (active.restTotalSec ?? cur.restSec) + s })}
           onDone={endRest}
+        />
+      )}
+
+      {warming && active.warmup && (
+        <WarmupTimer
+          startedAt={active.warmup.startedAt}
+          settings={settings}
+          nextLabel={nextLabel}
+          bandRecords={settings.bandRecords}
+          onTarget={(m) => onSettings({ ...settings, warmupTargetMin: m })}
+          onDone={endWarmup}
         />
       )}
 
@@ -266,7 +326,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
       )}
 
       {listOpen && (
-        <Sheet title="תרגילים באימון" onClose={() => setListOpen(false)}>
+        <Sheet title={resting ? 'בחר את התרגיל הבא' : 'תרגילים באימון'} onClose={() => setListOpen(false)}>
           <p className="note" style={{ margin: 0 }}>הקש על תרגיל כדי לעבור אליו. גרור את ☰ כדי לשנות את הסדר (רק לאימון הזה).</p>
           <SortableList
             ids={active.order}
@@ -280,7 +340,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
                 <>
                   <button className="main" onClick={() => jumpTo(id)}>
                     <div className="t">{e.name}</div>
-                    <div className="s">{e.muscle}{e.machine ? ` · מכשיר ${e.machine}` : ''}{id === cur.id ? ' · עכשיו' : ''}</div>
+                    <div className="s">{e.muscle}{e.machine ? ` · מכשיר ${e.machine}` : ''}{id === cur.id ? (resting ? ' · הבא' : ' · עכשיו') : ''}</div>
                   </button>
                   <span className={`badge ${complete ? 'ok' : ''}`}>{complete ? '✓' : `${n}/${totalSets(e)}`}</span>
                   {!complete && (

@@ -110,7 +110,20 @@ button:disabled { opacity: .35; }
 .undo-toast { position: fixed; inset-inline: 16px; top: calc(10px + var(--safe-t)); z-index: 55; background: #333; border-radius: 16px; padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 17px; box-shadow: 0 8px 30px #000a; }
 
 /* ---------- rest overlay ---------- */
-.rest { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: calc(20px + var(--safe-t)) 20px calc(110px + var(--safe-b)); transition: background .6s; }
+.rest .ring.small { width: 180px; height: 180px; flex: none; flex-direction: column; gap: 2px; }
+.rest .ring.small .label { font-size: 15px; position: relative; }
+.rest .ring.small .count { font-size: 54px; position: relative; }
+.rest-line { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 420px; background: var(--card); border-radius: 16px; padding: 8px 12px; transition: opacity .6s; flex: none; }
+.rest-line .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rest-line small { color: var(--muted); font-size: 13px; }
+.rest-line b { font-size: 18px; line-height: 1.25; }
+.rest-line.prev { background: transparent; border: 1px solid #222; }
+.rest-line .mini-step button { width: 44px; height: 44px; font-size: 22px; }
+.rest-line .mini-step span { min-width: 76px; font-size: 18px; }
+.rest-progress { width: 100%; max-width: 420px; min-height: 48px; border-radius: 14px; background: var(--card2); font-size: 16px; font-weight: 600; transition: opacity .6s; flex: none; }
+.rest-row { display: flex; align-items: center; gap: 12px; transition: opacity .6s; }
+.band-tip { background: #2a2410; color: var(--accent); border-radius: 12px; padding: 8px 14px; font-size: 16px; font-weight: 600; transition: opacity .6s; }
+.rest { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; overflow-y: auto; padding: calc(20px + var(--safe-t)) 20px calc(110px + var(--safe-b)); transition: background .6s; }
 .rest .label { font-size: 20px; color: var(--muted); letter-spacing: .1em; }
 .rest .count { font-size: 88px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; color: var(--accent); transition: color .6s; }
 .rest .ring { width: 280px; height: 280px; position: relative; display: flex; align-items: center; justify-content: center; }
@@ -121,7 +134,7 @@ button:disabled { opacity: .35; }
 .rest .next b { color: var(--text); font-size: 20px; }
 .rest.dimmed .count { color: #3a3a3a; }
 .rest.dimmed .label { color: #2a2a2a; }
-.rest.dimmed .actions, .rest.dimmed .next { opacity: 0; pointer-events: none; }
+.rest.dimmed .actions, .rest.dimmed .next, .rest.dimmed .fade, .rest.dimmed .rest-row, .rest.dimmed .band-tip { opacity: 0; pointer-events: none; }
 .rest.dimmed .ring circle.prog { stroke: #2a2a2a; }
 .rest.dimmed ~ .sp-bar { opacity: .12; pointer-events: none; }
 .rest .wake-hint { position: absolute; bottom: calc(100px + var(--safe-b)); color: #2a2a2a; font-size: 14px; }

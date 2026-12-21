@@ -44,6 +44,8 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultRestSec: 120,
   googleEnabled: true,
   bandRecords: false,
+  bikeWarmup: true,
+  warmupTargetMin: 10,
   favorites: [],
 }
 export function loadSettings(): Settings {

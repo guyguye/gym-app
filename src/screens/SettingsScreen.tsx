@@ -122,6 +122,10 @@ export function SettingsScreen({ settings, onSettings, program, onProgram, onImp
       <div className="section-title">מנוחה וצליל</div>
       <div className="card stack">
         <div className="setting-row">
+          <span>חימום אופניים בתחילת אימון</span>
+          <Switch on={settings.bikeWarmup} onChange={(v) => set('bikeWarmup', v)} />
+        </div>
+        <div className="setting-row">
           <span>מנוחה לכל התרגילים</span>
           <MiniStep value={settings.defaultRestSec} step={15} min={15} max={600} fmt={fmtClock} onChange={(v) => set('defaultRestSec', v)} />
         </div>

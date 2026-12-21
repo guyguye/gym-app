@@ -6,7 +6,7 @@ export const totalSets = (e: Exercise) => e.warmupSets + e.workSets
 export const kindOf = (e: Exercise, setIdx: number): SetKind =>
   setIdx < e.warmupSets ? 'warmup' : 'work'
 
-export function startSession(program: Exercise[]): ActiveSession {
+export function startSession(program: Exercise[], withWarmup = false): ActiveSession {
   const exercises = structuredClone(program)
   return {
     id: uid(),
@@ -15,8 +15,17 @@ export function startSession(program: Exercise[]): ActiveSession {
     order: exercises.map((e) => e.id),
     currentExerciseId: exercises[0]?.id ?? '',
     sets: [],
+    warmup: withWarmup ? { startedAt: Date.now() } : undefined,
   }
 }
+
+export const isWarmingUp = (a: ActiveSession) => !!a.warmup && !a.warmup.endedAt
+
+export const remainingSets = (a: ActiveSession) =>
+  a.order.reduce((n, id) => {
+    const e = exById(a, id)
+    return e ? n + Math.max(0, totalSets(e) - doneCount(a, id)) : n
+  }, 0)
 
 export const exById = (a: ActiveSession, id: string) => a.exercises.find((e) => e.id === id)
 

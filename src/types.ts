@@ -37,6 +37,8 @@ export type ActiveSession = {
   sets: SetLog[]
   restEndsAt?: number
   restTotalSec?: number
+  /** Bike warm-up before the first exercise (counts up). */
+  warmup?: { startedAt: number; endedAt?: number }
 }
 
 export type Session = {
@@ -45,6 +47,7 @@ export type Session = {
   endedAt: number
   sets: SetLog[]
   googleSynced: boolean
+  warmupSec?: number
 }
 
 export type Favorite = {
@@ -65,5 +68,8 @@ export type Settings = {
   googleEnabled: boolean
   /** When the band records the workout itself, don't write a session to Google Health. */
   bandRecords: boolean
+  /** Start each workout with a bike warm-up stopwatch. */
+  bikeWarmup: boolean
+  warmupTargetMin: number
   favorites: Favorite[]
 }

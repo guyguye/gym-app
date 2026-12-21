@@ -55,7 +55,7 @@ export default function App() {
 
   const start = () => {
     unlockAudio()
-    setActive(startSession(program))
+    setActive(startSession(program, settings.bikeWarmup))
     setScreen('workout')
   }
 
@@ -67,6 +67,7 @@ export default function App() {
       endedAt: Date.now(),
       sets: active.sets,
       googleSynced: false,
+      warmupSec: active.warmup ? Math.round(((active.warmup.endedAt ?? Date.now()) - active.warmup.startedAt) / 1000) : undefined,
     }
     const previous = history.filter((h) => h.id !== session.id)
     await store.addSession(session)
