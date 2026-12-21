@@ -2,6 +2,8 @@ export type Exercise = {
   id: string
   muscle: string
   name: string
+  /** English name, used in the shareable report. */
+  nameEn?: string
   machine?: string
   warmupSets: number
   workSets: number

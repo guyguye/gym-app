@@ -26,8 +26,26 @@ export const DEFAULT_DEMOS: Record<string, string> = {
   'triceps-pushdown': 'Triceps_Pushdown',
   'biceps-curl': 'Standing_Biceps_Cable_Curl',
 }
-for (const e of DEFAULT_PROGRAM) e.demo = DEFAULT_DEMOS[e.id]
+export const DEFAULT_NAMES_EN: Record<string, string> = {
+  'leg-press': 'Leg Press',
+  'leg-curl': 'Seated Leg Curl',
+  'calf-raise': 'Calf Raise',
+  'shoulder-press': 'Machine Shoulder Press',
+  'chest-press': 'Machine Chest Press',
+  'lat-pulldown': 'Lat Pulldown',
+  'seated-row': 'Seated Cable Row',
+  'triceps-pushdown': 'Triceps Pushdown',
+  'biceps-curl': 'Cable Biceps Curl',
+}
+for (const e of DEFAULT_PROGRAM) {
+  e.demo = DEFAULT_DEMOS[e.id]
+  e.nameEn = DEFAULT_NAMES_EN[e.id]
+}
 
 /** Fill in demo ids for programs saved before demos existed. */
 export const withDemos = (list: Exercise[]): Exercise[] =>
-  list.map((e) => (e.demo === undefined && DEFAULT_DEMOS[e.id] ? { ...e, demo: DEFAULT_DEMOS[e.id] } : e))
+  list.map((e) => ({
+    ...e,
+    ...(e.demo === undefined && DEFAULT_DEMOS[e.id] ? { demo: DEFAULT_DEMOS[e.id] } : {}),
+    ...(e.nameEn === undefined && DEFAULT_NAMES_EN[e.id] ? { nameEn: DEFAULT_NAMES_EN[e.id] } : {}),
+  }))

@@ -42,7 +42,7 @@ type Props = {
   onHome: () => void
 }
 
-const IDLE_DIM_MS = 30000
+const IDLE_DIM_MS = 90000
 
 export function Workout({ active, setActive, history, settings, onSettings, onFinish, onDiscard, onHome }: Props) {
   const cur = exById(active, active.currentExerciseId) ?? active.exercises[0]

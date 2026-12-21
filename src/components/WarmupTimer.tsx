@@ -5,7 +5,7 @@ import { fmtClock } from '../lib/session'
 import type { Settings } from '../types'
 import { MiniStep } from './ui'
 
-const DIM_AFTER_MS = 6000
+const DIM_AFTER_MS = 20000
 
 type Props = {
   startedAt: number

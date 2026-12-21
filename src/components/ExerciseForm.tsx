@@ -29,6 +29,10 @@ export function ExerciseForm({ ex, onChange, onDelete, deleteLabel = 'מחק ת�
         <label>שם התרגיל</label>
         <input type="text" value={ex.name} onChange={(e) => set('name', e.target.value)} />
       </div>
+      <div className="field">
+        <label>שם באנגלית (לדוח)</label>
+        <input type="text" dir="ltr" value={ex.nameEn ?? ''} onChange={(e) => set('nameEn', e.target.value || undefined)} />
+      </div>
       <div className="row">
         <div className="field" style={{ flex: 2 }}>
           <label>קבוצת שריר</label>
@@ -64,7 +68,7 @@ export function ExerciseForm({ ex, onChange, onDelete, deleteLabel = 'מחק ת�
           initialQuery={ex.demo?.replace(/_/g, ' ')}
           onClose={() => setPicking(false)}
           onPick={(demo) => {
-            set('demo', demo)
+            onChange({ ...ex, demo, nameEn: ex.nameEn || demo?.replace(/_/g, ' ') })
             setPicking(false)
           }}
         />

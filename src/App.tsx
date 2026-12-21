@@ -116,6 +116,7 @@ export default function App() {
           previous={finished.previous}
           changes={finished.changes}
           onSaveProgram={() => saveSessionProgram(finished.sessionProgram)}
+          exercises={finished.sessionProgram}
           settings={settings}
           onSessionUpdate={(s) => void updateSession(s)}
           onHome={() => setScreen('home')}

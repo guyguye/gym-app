@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { GoogleSync } from '../components/GoogleSync'
 import { fmtDuration, fmtKg, topWeight } from '../lib/session'
-import type { Session, Settings } from '../types'
+import { buildReport, type ReportLang } from '../lib/report'
+import type { Exercise, Session, Settings } from '../types'
 
 type Props = {
   session: Session
@@ -9,14 +10,29 @@ type Props = {
   /** What changed vs the saved program during this workout (empty = nothing). */
   changes: string[]
   onSaveProgram: () => void
+  /** Exercises as performed (for English names in the report). */
+  exercises: Exercise[]
   settings: Settings
   onSessionUpdate: (s: Session) => void
   onHome: () => void
 }
 
-export function Finish({ session, previous, changes, onSaveProgram, settings, onSessionUpdate, onHome }: Props) {
+export function Finish({ session, previous, changes, onSaveProgram, exercises, settings, onSessionUpdate, onHome }: Props) {
   const [orderAnswered, setOrderAnswered] = useState(changes.length === 0)
   const [s, setS] = useState(session)
+  const [copied, setCopied] = useState(false)
+  const share = async (lang: ReportLang) => {
+    const text = buildReport(session, exercises, previous, lang)
+    try {
+      if (navigator.share) await navigator.share({ text })
+      else throw new Error('no share')
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return
+      await navigator.clipboard?.writeText(text).catch(() => undefined)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2500)
+    }
+  }
 
   // Exercises in the order performed
   const exIds = [...new Set(session.sets.map((x) => x.exerciseId))]
@@ -65,6 +81,15 @@ export function Finish({ session, previous, changes, onSaveProgram, settings, on
           )}
         </div>
       )}
+
+      <div className="section-title">שתף סיכום</div>
+      <div className="card stack">
+        <div className="row">
+          <button className="btn" style={{ flex: 1 }} onClick={() => void share('he')}>עברית (ק״ג)</button>
+          <button className="btn" style={{ flex: 1 }} onClick={() => void share('en')}>English (lb)</button>
+        </div>
+        {copied && <div className="note" style={{ margin: 0 }}>הועתק ✓</div>}
+      </div>
 
       <div className="section-title">משקל עבודה לעומת הפעם הקודמת</div>
       <div className="card">
