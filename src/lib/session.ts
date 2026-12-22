@@ -58,8 +58,8 @@ export function setLabel(e: Exercise, setIdx: number) {
 }
 
 /**
- * Suggested weight for a set: same exercise/kind earlier in this session,
- * otherwise from the most recent history session.
+ * Suggested weight for a set: the same set (index) of this exercise last time,
+ * otherwise the previous same-kind set in this session, otherwise history.
  */
 export function suggestWeight(
   a: ActiveSession,
@@ -68,15 +68,14 @@ export function suggestWeight(
   history: Session[],
 ): number {
   const kind = kindOf(e, setIdx)
+  const last = history.find((h) => h.sets.some((s) => s.exerciseId === e.id))
+  const exact = last?.sets.find((s) => s.exerciseId === e.id && s.setIdx === setIdx && s.kind === kind)
+  if (exact) return exact.weight
   const inSession = a.sets.filter((s) => s.exerciseId === e.id)
   const sameKind = inSession.filter((s) => s.kind === kind)
   if (sameKind.length) return sameKind[sameKind.length - 1].weight
   for (const h of history) {
-    const prev = h.sets.filter((s) => s.exerciseId === e.id)
-    if (!prev.length) continue
-    const exact = prev.find((s) => s.setIdx === setIdx && s.kind === kind)
-    if (exact) return exact.weight
-    const k = prev.filter((s) => s.kind === kind)
+    const k = h.sets.filter((s) => s.exerciseId === e.id && s.kind === kind)
     if (k.length) return k[k.length - 1].weight
   }
   // warm-up falls through to nothing; work sets may start from the warm-up weight
@@ -101,6 +100,22 @@ export function topWeight(sets: SetLog[], exerciseId: string): number | undefine
   if (!s.length) return undefined
   const work = s.filter((x) => x.kind === 'work')
   return Math.max(...(work.length ? work : s).map((x) => x.weight))
+}
+
+/**
+ * Move the sets of `fromId` in a saved session to exercise `to`.
+ * If `to` already has sets there, the two exercises swap their sets.
+ */
+export function relabelExercise(s: Session, fromId: string, to: { id: string; name: string }): Session {
+  const fromName = s.sets.find((x) => x.exerciseId === fromId)?.exerciseName ?? ''
+  const sets = s.sets.map((x) =>
+    x.exerciseId === fromId
+      ? { ...x, exerciseId: to.id, exerciseName: to.name }
+      : x.exerciseId === to.id
+        ? { ...x, exerciseId: fromId, exerciseName: fromName }
+        : x,
+  )
+  return { ...s, sets }
 }
 
 export const fmtKg = (w: number) => (Number.isInteger(w) ? `${w}` : w.toFixed(1))

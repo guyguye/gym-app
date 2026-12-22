@@ -41,6 +41,8 @@ export type ActiveSession = {
   restTotalSec?: number
   /** Bike warm-up before the first exercise (counts up). */
   warmup?: { startedAt: number; endedAt?: number }
+  /** Edited weight/reps for the upcoming set (key = exerciseId:setIdx), kept across app reloads. */
+  draft?: { key: string; weight: number; reps: number }
 }
 
 export type Session = {

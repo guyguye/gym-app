@@ -53,8 +53,8 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
 
   // ---- draft weight / reps for the current set ----
   const key = `${cur.id}:${setIdx}`
-  const [draft, setDraft] = useState<{ key: string; weight: number; reps: number }>()
-  const d = draft?.key === key ? draft : { key, weight: suggestWeight(active, cur, setIdx, history), reps: cur.reps }
+  const d = active.draft?.key === key ? active.draft : { key, weight: suggestWeight(active, cur, setIdx, history), reps: cur.reps }
+  const setDraft = (draft: NonNullable<ActiveSession['draft']>) => setActive({ ...active, draft })
 
   // ---- clock / idle dim ----
   const [now, setNow] = useState(Date.now())
@@ -89,7 +89,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
         doneAt: Date.now(),
       },
     ]
-    let next: ActiveSession = { ...active, sets, restEndsAt: undefined, restTotalSec: undefined }
+    let next: ActiveSession = { ...active, sets, draft: undefined, restEndsAt: undefined, restTotalSec: undefined }
     if (isComplete(next, cur.id)) next.currentExerciseId = nextIncomplete(next, cur.id) ?? cur.id
     if (!allComplete(next)) {
       next = { ...next, restEndsAt: Date.now() + cur.restSec * 1000, restTotalSec: cur.restSec }
@@ -282,6 +282,7 @@ export function Workout({ active, setActive, history, settings, onSettings, onFi
             sub: setLabel(cur, setIdx),
             weight: d.weight,
             step: cur.step,
+            demo: cur.demo,
             onWeight: setNextWeight,
           }}
           prev={

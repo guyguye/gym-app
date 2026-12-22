@@ -3,7 +3,7 @@ import { GoogleSync } from '../components/GoogleSync'
 import { ProgressChart } from '../components/ProgressChart'
 import { ShareReport } from '../components/ShareReport'
 import { Seg, Sheet } from '../components/ui'
-import { fmtDate, fmtDuration, fmtKg, topWeight } from '../lib/session'
+import { fmtDate, fmtDuration, fmtKg, relabelExercise, topWeight } from '../lib/session'
 import type { Exercise, Session, Settings } from '../types'
 
 type Props = {
@@ -22,6 +22,8 @@ export function History({ history, program, settings, onUpdate, onDelete, onBack
   const [tab, setTab] = useState<Tab>('sessions')
   const [openId, setOpenId] = useState<string>()
   const [exId, setExId] = useState<string>()
+  /** Exercise in the open session whose sets are being moved to another exercise. */
+  const [moveId, setMoveId] = useState<string>()
   const open = history.find((h) => h.id === openId)
   const showGoogle = settings.googleEnabled && !settings.bandRecords
 
@@ -82,7 +84,10 @@ export function History({ history, program, settings, onUpdate, onDelete, onBack
             const sets = open.sets.filter((s) => s.exerciseId === id)
             return (
               <div key={id} className="card">
-                <b>{sets[0].exerciseName}</b>
+                <div className="row">
+                  <b className="grow" style={{ flex: 1 }}>{sets[0].exerciseName}</b>
+                  <button className="icon-btn" aria-label={`החלף את ${sets[0].exerciseName}`} onClick={() => setMoveId(id)}>⇄</button>
+                </div>
                 <div className="sets-line" dir="ltr" style={{ textAlign: 'right', marginTop: 6 }}>
                   {sets.map((s) => `${fmtKg(s.weight)}×${s.reps}`).join('   ')}
                 </div>
@@ -103,6 +108,39 @@ export function History({ history, program, settings, onUpdate, onDelete, onBack
           >
             מחק אימון
           </button>
+        </Sheet>
+      )}
+
+      {open && moveId && (
+        <Sheet title="זה היה בעצם…" onClose={() => setMoveId(undefined)}>
+          <p className="note" style={{ margin: 0 }}>
+            הסטים של "{open.sets.find((s) => s.exerciseId === moveId)?.exerciseName}" יעברו לתרגיל שתבחר. אם הוא כבר באימון, השניים יתחלפו.
+          </p>
+          {[
+            ...program.map((e) => ({ id: e.id, name: e.name })),
+            ...[...new Map(open.sets.map((s) => [s.exerciseId, s.exerciseName])).entries()]
+              .filter(([id]) => !program.some((e) => e.id === id))
+              .map(([id, name]) => ({ id, name })),
+          ]
+            .filter((e) => e.id !== moveId)
+            .map((e) => {
+              const inSession = open.sets.some((s) => s.exerciseId === e.id)
+              return (
+                <button
+                  key={e.id}
+                  className="list-item"
+                  onClick={() => {
+                    const from = open.sets.find((s) => s.exerciseId === moveId)!.exerciseName
+                    if (!confirm(inSession ? `להחליף בין "${from}" ל-"${e.name}" באימון הזה?` : `להעביר את הסטים של "${from}" ל-"${e.name}"?`)) return
+                    onUpdate(relabelExercise(open, moveId, e))
+                    setMoveId(undefined)
+                  }}
+                >
+                  <div className="grow"><div className="title">{e.name}</div></div>
+                  {inSession && <span className="badge">⇄ החלפה</span>}
+                </button>
+              )
+            })}
         </Sheet>
       )}
 

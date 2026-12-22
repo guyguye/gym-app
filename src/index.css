@@ -118,6 +118,7 @@ button:disabled { opacity: .35; }
 .rest-line small { color: var(--muted); font-size: 13px; }
 .rest-line b { font-size: 18px; line-height: 1.25; }
 .rest-line.prev { background: transparent; border: 1px solid #222; }
+.rest-line .demo.small { width: 56px; height: 56px; border-radius: 10px; }
 .rest-line .mini-step button { width: 44px; height: 44px; font-size: 22px; }
 .rest-line .mini-step span { min-width: 76px; font-size: 18px; }
 .rest-progress { width: 100%; max-width: 420px; min-height: 48px; border-radius: 14px; background: var(--card2); font-size: 16px; font-weight: 600; transition: opacity .6s; flex: none; }
